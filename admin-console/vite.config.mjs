@@ -26,6 +26,8 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
+      // Only the application is an entry point. Do not crawl standalone handoff pages.
+      entries: ["index.html"],
       include: ["react", "react-dom/client"],
     },
     server: {

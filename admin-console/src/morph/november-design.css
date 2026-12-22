@@ -258,6 +258,7 @@ html:has(.portal-shell.morph-v17) { scrollbar-color: #a094ed transparent; }
   background: #ffffff70; box-shadow: 0 12px 35px #2420470c;
 }
 .morph-v17 .learning-network-panel--featured .atomic-reference-scope { margin: 0; }
+.learning-network-personal { display: flex; justify-content: flex-end; padding: 0 clamp(18px, 2vw, 24px) 16px; }
 .november-course-network {
   display: grid; grid-template-columns: minmax(195px, 258px) minmax(0, 1fr);
   align-items: center; gap: clamp(16px, 2vw, 24px); padding: clamp(18px, 2vw, 24px);
@@ -276,6 +277,9 @@ html:has(.portal-shell.morph-v17) { scrollbar-color: #a094ed transparent; }
 @media (max-width: 1000px) {
   .november-course-network { grid-template-columns: minmax(0, 1fr); }
   .november-course-network .network-intro > [data-name^="共创课程插画"] { display: none !important; }
+}
+@media (max-width: 600px) {
+  .november-course-network iframe { height: 320px; }
 }
 
 .morph-v17 .morph-community-utilities {

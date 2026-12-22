@@ -47,7 +47,7 @@ export class AtomicService {
   const result=await this.db.query(`SELECT n.id,v.revision,jsonb_build_object('title',v.payload->'title','summary',v.payload->'summary','direction',v.payload->'direction','knowledge',v.payload->'knowledge','minutes',v.payload->'minutes','completion',v.payload->'completion') AS payload,p.stage,p.feedback,p.updated_at AS "updatedAt",n.published_revision AS "publishedRevision"
    FROM atomic_nodes n JOIN atomic_versions v ON v.node_id=n.id
    LEFT JOIN atomic_progress p ON p.node_id=n.id AND p.revision=v.revision AND p.user_id=$1
-   WHERE n.kind='teaching' AND n.archived_at IS NULL AND v.status='published' AND (v.revision=n.published_revision OR p.user_id=$1)
+   WHERE n.kind='teaching' AND n.archived_at IS NULL AND v.status='published' AND v.payload->>'readiness' IS DISTINCT FROM 'outline' AND (v.revision=n.published_revision OR p.user_id=$1)
    ORDER BY n.id,v.revision DESC`,[actor.id]);
   return {items:result.rows};
  }
@@ -130,12 +130,16 @@ export class AtomicService {
    SELECT * FROM visible v WHERE
    (v.payload->>'title' ILIKE $3 OR v.payload->>'summary' ILIKE $3 OR v.payload->>'objective' ILIKE $3 OR v.payload->>'knowledge' ILIKE $3)
   ), decorated AS (
-   SELECT v.*,COALESCE(v.payload->>'direction','其他') AS direction,
+   SELECT v.*,COALESCE(NULLIF(v.payload->>'direction',''),course_progress.primary_direction,'其他') AS direction,
+   course_progress.step_count AS "stepCount",course_progress.learnable AS "learnableCount",
    CASE WHEN v.kind='course' THEN course_progress.completed ELSE CASE WHEN v.stage='completed' THEN 1 ELSE 0 END END AS completed,
    CASE WHEN v.kind='course' THEN course_progress.required ELSE 1 END AS required,
    CASE WHEN v.kind='course' THEN course_progress.started>0 ELSE v.stage IS NOT NULL END AS started
    FROM searched v LEFT JOIN LATERAL (
-    SELECT count(*) FILTER(WHERE COALESCE((s->>'required')::boolean,true))::int AS required,
+    SELECT count(*)::int AS step_count,
+    count(*) FILTER(WHERE av.status='published' AND an.archived_at IS NULL AND av.payload->>'readiness' IS DISTINCT FROM 'outline')::int AS learnable,
+    mode() WITHIN GROUP (ORDER BY NULLIF(av.payload->>'direction','')) FILTER(WHERE av.status='published' AND an.archived_at IS NULL) AS primary_direction,
+    count(*) FILTER(WHERE COALESCE((s->>'required')::boolean,true))::int AS required,
     count(*) FILTER(WHERE COALESCE((s->>'required')::boolean,true) AND av.status='published' AND an.archived_at IS NULL AND ap.stage='completed' AND (COALESCE(s->>'task','')='' OR t.stage='completed'))::int AS completed,
     count(*) FILTER(WHERE ap.stage IS NOT NULL OR t.stage IS NOT NULL)::int AS started
     FROM jsonb_array_elements(COALESCE(v.payload->'steps','[]')) s
@@ -148,7 +152,8 @@ export class AtomicService {
    SELECT * FROM decorated WHERE ($6='' OR direction=$6) AND ($7='' OR CASE WHEN required>0 AND completed=required THEN 'completed' WHEN started THEN 'in_progress' ELSE 'not_started' END=$7)
   ), page_rows AS (
    SELECT id,kind,"ownerId","parentId","parentTitle","publishedRevision",author,revision,status,stage,direction,
-    payload->>'coverUrl' AS "coverUrl",payload->>'readiness' AS readiness,payload->>'title' AS title,payload->>'summary' AS summary,payload->>'teacherName' AS "teacherName",payload->>'teacherBio' AS "teacherBio",payload->'knowledge' AS knowledge,payload->'tools' AS tools,payload->'minutes' AS minutes,payload->>'visual' AS visual,payload->>'completion' AS completion,
+    payload->>'coverUrl' AS "coverUrl","stepCount","learnableCount",
+    CASE WHEN kind='course' AND "stepCount">0 THEN CASE WHEN "learnableCount"=0 THEN 'outline' WHEN "learnableCount"<"stepCount" THEN 'partial' END ELSE payload->>'readiness' END AS readiness,payload->>'title' AS title,payload->>'summary' AS summary,payload->>'teacherName' AS "teacherName",payload->>'teacherBio' AS "teacherBio",payload->'knowledge' AS knowledge,payload->'tools' AS tools,payload->'minutes' AS minutes,payload->>'visual' AS visual,payload->>'completion' AS completion,
     jsonb_array_length(COALESCE(payload->'assetIds','[]')) AS "assetCount",completed,required,started
    FROM filtered ORDER BY CASE WHEN $1='learning' THEN learned_at END DESC,created_at DESC,id,revision DESC LIMIT 24 OFFSET $4
   ) SELECT COALESCE((SELECT jsonb_agg(row_to_json(page_rows)) FROM page_rows),'[]') AS items,
@@ -160,7 +165,7 @@ export class AtomicService {
  async network(actor:Actor){
   // A published course pins an atom version; include that exact public version as well
   // as today's version. Private drafts and other learners' progress never enter the map.
-  const result=await this.db.query(`SELECT n.id,n.kind,v.revision,u.display_name AS author,n.parent_id AS "parentId",n.published_revision AS "publishedRevision",v.payload->>'title' AS title,v.payload->>'summary' AS summary,v.payload->>'direction' AS direction,v.payload->>'visual' AS visual,p.stage,
+  const result=await this.db.query(`SELECT n.id,n.kind,v.revision,u.display_name AS author,n.parent_id AS "parentId",n.published_revision AS "publishedRevision",v.payload->>'readiness' AS readiness,v.payload->>'teacherName' AS "teacherName",v.payload->'minutes' AS minutes,v.payload->>'title' AS title,v.payload->>'summary' AS summary,v.payload->>'direction' AS direction,v.payload->>'visual' AS visual,p.stage,
    CASE WHEN n.kind='course' THEN (SELECT jsonb_agg(jsonb_build_object('atomId',s->>'atomId','revision',s->'revision','required',s->'required','prerequisites',s->'prerequisites')) FROM jsonb_array_elements(v.payload->'steps') s) ELSE '[]'::jsonb END AS steps,COUNT(*) OVER()::int AS total
    FROM atomic_nodes n JOIN users u ON u.id=n.owner_id JOIN atomic_versions v ON v.node_id=n.id
    LEFT JOIN atomic_progress p ON p.node_id=n.id AND p.revision=v.revision AND p.user_id=$1
@@ -190,6 +195,10 @@ export class AtomicService {
    if(n.kind!=='reflection'&&!educator(actor))throw new ForbiddenException('仅教师和管理员可以修改教学内容');
    if(previous.revision!==input.expectedRevision||(previous.status==='pending_review'&&n.kind==='reflection'))throw new ConflictException('内容已变化或正在审核，请刷新');
    const p=await this.payload(c,actor,n,input.payload),revision=previous.revision+1;
+   if(n.kind==='teaching'&&previous.payload.readiness==='outline'&&p.readiness!=='outline'
+     &&'content' in p&&'content' in previous.payload&&p.content.trim()===previous.payload.content.trim()){
+    throw new BadRequestException('请先补充学习正文，再将大纲转为正式内容');
+   }
    await c.query('INSERT INTO atomic_versions(node_id,revision,payload) VALUES($1,$2,$3)',[id,revision,JSON.stringify(p)]);await this.audit(c,actor,n,revision,'save');
    if(n.kind==='teaching')await c.query('INSERT INTO atomic_knowledge_bindings(atom_id,revision,knowledge_node_id,created_by) SELECT atom_id,$2,knowledge_node_id,$3 FROM atomic_knowledge_bindings WHERE atom_id=$1 AND revision=$4',[id,revision,actor.id,previous.revision]);
    return {id,revision};
@@ -253,7 +262,7 @@ export class AtomicService {
   const feedback=await this.db.query('SELECT action,note,created_at AS "createdAt" FROM atomic_audit WHERE node_id=$1 AND revision=$2 ORDER BY created_at DESC',[id,v.revision]);
   const steps=[];
   if(n.kind==='course')for(const s of (v.payload as CoursePayload).steps){
-   const r=await this.db.query(`SELECT v.payload->>'title' AS title,v.payload->>'summary' AS summary,v.payload->>'completion' AS completion,n.published_revision AS "latestRevision",p.stage,p.feedback FROM atomic_nodes n JOIN atomic_versions v ON v.node_id=n.id AND v.revision=$2 LEFT JOIN atomic_progress p ON p.node_id=v.node_id AND p.revision=v.revision AND p.user_id=$3 WHERE n.id=$1 AND n.archived_at IS NULL AND v.status='published'`,[s.atomId,s.revision,actor.id]);
+   const r=await this.db.query(`SELECT v.payload->>'title' AS title,v.payload->>'summary' AS summary,v.payload->>'completion' AS completion,v.payload->>'readiness' AS readiness,n.published_revision AS "latestRevision",p.stage,p.feedback FROM atomic_nodes n JOIN atomic_versions v ON v.node_id=n.id AND v.revision=$2 LEFT JOIN atomic_progress p ON p.node_id=v.node_id AND p.revision=v.revision AND p.user_id=$3 WHERE n.id=$1 AND n.archived_at IS NULL AND v.status='published'`,[s.atomId,s.revision,actor.id]);
    const task=await this.db.query('SELECT stage,submission,feedback FROM atomic_task_submissions WHERE user_id=$1 AND course_id=$2 AND revision=$3 AND atom_id=$4',[actor.id,id,v.revision,s.atomId]);
    steps.push({...s,...r.rows[0],available:Boolean(r.rows[0]),taskProgress:task.rows[0]??null});
   }
@@ -263,6 +272,7 @@ export class AtomicService {
   const n=await this.node(c,id,true);this.requireActive(n);
   const r=await c.query('SELECT * FROM atomic_versions WHERE node_id=$1 AND revision=$2',[id,input.revision]);const v:Version=r.rows[0];
   if(n.kind==='course'||v?.status!=='published')throw new BadRequestException('只能记录已发布原子的学习情况');
+  if(v.payload.readiness==='outline'&&input.action!=='read')throw new BadRequestException('知识大纲仅可记录已阅读，正式内容开放后再完成学习');
   if(input.action==='complete'&&v.payload.completion!=='read')throw new BadRequestException('练习需提交后由教师评价，不能自行通过');
   if(input.action==='submit'&&(v.payload.completion!=='practice'||input.submission.length<10))throw new BadRequestException('请提交至少十个字的练习说明');
   const stage=input.action==='complete'?'completed':input.action==='submit'?'submitted':'read';
@@ -276,6 +286,8 @@ export class AtomicService {
   const s=(r.rows[0]?.payload as CoursePayload)?.steps.find(x=>x.atomId===input.atomId);
   if(!s?.task)throw new BadRequestException('不存在此课程专属任务');
   this.requireActive(await this.node(c,s.atomId,true));
+  const target=await c.query("SELECT payload->>'readiness' AS readiness FROM atomic_versions WHERE node_id=$1 AND revision=$2 AND status='published'",[s.atomId,s.revision]);
+  if(!target.rows.length||target.rows[0].readiness==='outline')throw new BadRequestException('课程任务需等待对应原子正式开放');
   await c.query(`INSERT INTO atomic_task_submissions(user_id,course_id,revision,atom_id,submission,stage) VALUES($1,$2,$3,$4,$5,'submitted') ON CONFLICT(user_id,course_id,revision,atom_id) DO UPDATE SET submission=EXCLUDED.submission,stage='submitted',submission_version=atomic_task_submissions.submission_version+1,feedback='',reviewer_id=NULL,updated_at=CURRENT_TIMESTAMP WHERE atomic_task_submissions.stage<>'completed'`,[actor.id,id,input.revision,input.atomId,input.submission]);return {ok:true};
  });}
  async submissions(actor:Actor){

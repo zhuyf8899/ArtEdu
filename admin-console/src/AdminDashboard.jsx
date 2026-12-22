@@ -225,6 +225,7 @@ function ReviewsPage({ reviews, selectedReview, onSelectReview, canManageContent
       {(canEditContent || canManageContent) && <button aria-pressed={mode === 'content'} onClick={() => switchMode('content')}>案例管理 / 回收站</button>}
       {canManageContent && <button aria-pressed={mode === 'tools'} onClick={() => switchMode('tools')}>工具推荐审核</button>}
     </nav>
+    {['atomic','manage'].includes(mode)&&<p className="admin-publish-note">教师和管理员可直接发布教学原子与组合课程。学习心得需要审核，已发布的原子和课程请到「原子与课程管理」维护。原有试学课程在「课程资源」中管理。</p>}
     {mode==='tools'?<ToolRecommendationReview showToast={showToast}/>:mode==='atomic'||mode==='manage'?
       <Suspense fallback={<p role="status">正在读取学习内容…</p>}><AtomicReviewPanel key={mode} library={mode==='manage'?'manage':'review'} account={actor} onNavigate={onLearningNavigate} onReviewTotal={onAtomicPending} onReviewed={onChanged}/></Suspense>:
       mode === 'content' ? <AdminCaseManager showToast={showToast} onChanged={onChanged} canEdit={canEditContent}/> : <section className="review-workspace"><div className="review-queue">

@@ -157,7 +157,8 @@ export function MorphHomeRecommendations({data,onNavigate,accountId}) {
     return()=>{resize.disconnect();gallery.removeEventListener('scroll',sync);};
   },[nodes,data.courses]);
   const byId=new Map([...cases,...data.works.filter(work=>!cases.some(item=>item.id===work.id))].map(work=>[work.id,work]));
-  const featured=[...byId.values()].slice(0,4);
+  // Preserve editorial order within each group, with illustrated works first.
+  const featured=[...byId.values()].sort((a,b)=>Number(Boolean(b.previewUrl))-Number(Boolean(a.previewUrl))).slice(0,4);
   const available=data.courses.filter(course=>course.availability!=='coming_soon');
   const move=direction=>{
     const gallery=strip.current;

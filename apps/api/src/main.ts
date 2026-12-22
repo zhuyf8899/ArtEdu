@@ -35,6 +35,8 @@ async function bootstrap() {
         },
       },
       bodyLimit: 1_048_576,
+      // The cloud API has no public port. Its Nginx gateway supplies the client address.
+      trustProxy: process.env.ARTEDU_TRUST_NGINX === "true" ? (_address, hop) => hop === 0 : false,
       genReqId: () => randomUUID(),
     }),
   );

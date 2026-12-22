@@ -6,6 +6,7 @@ import { returnContext, withReturnTarget } from '../resourceContext.js';
 import { courseReadiness } from '../coursePresentation.js';
 import { composeCurriculum, curriculumTopics, curriculumAvailability } from './curriculumModel.js';
 import './handoff-details.css';
+import {PersonalPlan} from './PersonalPlan.jsx';
 
 export function CurriculumComposer({courses=[],topic='',courseId='',nodeId='',revision='',loading,error,onRetry,onNavigate,onNotice}) {
   const [query,setQuery]=useState(''),[saving,setSaving]=useState(false),[saved,setSaved]=useState(false);
@@ -26,13 +27,13 @@ export function CurriculumComposer({courses=[],topic='',courseId='',nodeId='',re
   }, [nodeId, revision, nodeKey]);
   const selectedCourse = courses.find(course => course.id === courseId && !course.archived && course.status !== 'archived');
   const node = activeNode?.node;
-  const seedCourse = useMemo(() => node ? {
+  const seedCourse = useMemo(() => node && node.payload.readiness!=='outline' ? {
     id: node.id, title: node.payload.title, estimatedMinutes: node.payload.minutes,
     href: atomicUrl(node.id, node.revision, node.kind === 'course' ? 'courses' : 'atoms'),
   } : selectedCourse, [node, selectedCourse]);
   const result=useMemo(() => {
-    const recommendation = composeCurriculum(topic, courses);
-    if (!seedCourse) return recommendation;
+    const recommendation = composeCurriculum(topic, courses.filter(item=>item.availability!=='coming_soon'));
+    if (!seedCourse) return recommendation?.steps.length ? recommendation : null;
     const remaining = recommendation?.steps.filter(({course}) => course.id !== seedCourse.id) ?? [];
     const steps = [{course: seedCourse, reason: '你选的起始内容'}, ...remaining];
     return {title: recommendation?.title ?? seedCourse.title, steps, missing: recommendation?.missing ?? [],
@@ -71,17 +72,18 @@ export function CurriculumComposer({courses=[],topic='',courseId='',nodeId='',re
   };
   return <section className="container curriculum-page morph-curriculum" aria-label="组合我的课程">
     <button type="button" className="curriculum-back" onClick={()=>onNavigate(context.to || '/learning?library=courses')}><ArrowLeft size={16}/>{context.to ? context.label : '返回完整课程'}</button>
-    <header><span className="eyebrow">CURRICULUM COMPOSER</span><h1>组合我的课程</h1><p>从你选的课程或原子出发，按学习目标查找目录中的配套课程。</p><button className="button secondary" onClick={()=>onNavigate('/learning?library=courses')}>查看教师编排的完整课程 ↗</button></header>
+    <header><span className="eyebrow">CURRICULUM COMPOSER</span><h1>组合我的课程</h1><p>按学习目标推荐已开放的原子，也可以自己挑选、排序并保存学习计划。</p><button className="button secondary" onClick={()=>onNavigate('/learning?library=courses')}>查看教师编排的完整课程 ↗</button></header>
+    <PersonalPlan topic={topic} nodeId={nodeId} revision={revision} onNavigate={onNavigate}/>
     <section className="curriculum-conversation" aria-label="课程编排对话" aria-busy={loading || nodePending}>
       <div id="curriculum-messages" aria-live="polite">
-        {(courseId || nodeId) && !seedCourse && !(loading || nodePending) && <p role="status">所选内容暂时无法打开，你仍可按学习目标查找课程。</p>}
+        {(courseId || nodeId) && !seedCourse && !(loading || nodePending) && <p role="status">所选内容暂不可用于试学推荐，你仍可按学习目标查找课程。</p>}
         {loading || nodePending ? <p role="status">正在读取课程目录…</p> : error && !seedCourse ? <div className="path-result" role="alert"><h2>课程目录暂时无法加载</h2><p>{error}</p><button className="button secondary" onClick={onRetry}>重新加载目录</button></div> : !topic && !seedCourse ? <div className="composer-welcome"><Spinner className="composer-symbol" size={48} weight="thin" aria-hidden="true"/><h2>你想从哪个设计问题开始？</h2><p>选择一个方向，或输入你的学习目标。</p><TopicSuggestions onChoose={recommend}/></div>:<>
           {topic && <div className="curriculum-question">{topic}</div>}
-          {!result?<div className="path-result"><h2 ref={heading} tabIndex={-1}>选择一个相关方向</h2><p>当前目录支持信息图表、海报与产品设计路径。选择与你的目标最接近的方向。</p><TopicSuggestions onChoose={recommend}/></div>:<section className="path-result">
-            <span className="eyebrow">YOUR LEARNING PATH</span><h2 ref={heading} tabIndex={-1}>{result.title} · 从方法到实践</h2><p>可直接打开学习内容，也可将这条路径保存到学习笔记。</p>{seedCourse && <TopicSuggestions onChoose={recommend}/>}
+          {!result?<div className="path-result"><h2 ref={heading} tabIndex={-1}>选择一个相关方向</h2><p>可在上方自由选择原子，也可以尝试下列试学方向。</p><TopicSuggestions onChoose={recommend}/></div>:<section className="path-result">
+            <span className="eyebrow">试学目录与起始内容</span><h2 ref={heading} tabIndex={-1}>{result.title} · 从方法到实践</h2><p>可直接打开学习内容，也可将这条路径保存到学习笔记。</p>{seedCourse && <TopicSuggestions onChoose={recommend}/>}
             {result.missing.length>0&&<p className="curriculum-availability" role="status">部分课程尚未发布，仅展示当前目录中的 {result.steps.length} 门课程。</p>}
             <ol className="path-list">{result.steps.map(({course,reason},index)=><li key={course.id}><span className="path-number">{index+1}</span><div><h3><button type="button" className="title-button" onClick={()=>onNavigate(withReturnTarget(courseLink(course)))}>{course.title}<ArrowUpRight size={17}/></button></h3><p>{reason}</p><small>{course.estimatedMinutes||0} 分钟 · {courseReadiness(course)||'已开放'}{index?' · 承接 '+result.steps[index-1].course.title:' · 共同基础'}</small></div></li>)}</ol>
-            <footer><span>{result.steps.length} 门目录课程 · 规划约 {result.duration} 分钟<br/>{availability.availableCount} 门现在可学 · {availability.plannedCount} 门筹备中</span><div>{availability.nextCourse&&<button className="button" onClick={()=>onNavigate(withReturnTarget(courseLink(availability.nextCourse)))}>{availability.review?'回顾可学课程':'从可学课程开始'}<ArrowUpRight size={16}/></button>}<button className="button secondary" disabled={!result.steps.length||saving||saved} onClick={save}>{saving?'正在保存…':saved?'已保存到学习笔记':'保存学习路径'}</button><button className="button secondary" onClick={()=>onNavigate('/my-learning?view=notes')}>我的空间<ArrowUpRight size={16}/></button></div></footer>
+            <footer><span>{result.steps.length} 门目录课程 · 规划约 {result.duration} 分钟<br/>{availability.availableCount} 门现在可学 · {availability.plannedCount} 门筹备中</span><div>{availability.nextCourse&&<button className="button" onClick={()=>onNavigate(withReturnTarget(courseLink(availability.nextCourse)))}>{availability.review?'回顾可学课程':'从可学课程开始'}<ArrowUpRight size={16}/></button>}<button className="button secondary" disabled={!result.steps.length||saving||saved} onClick={save}>{saving?'正在保存…':saved?'已保存到学习笔记':'另存为学习笔记'}</button><button className="button secondary" onClick={()=>onNavigate('/my-learning?view=notes')}>我的空间<ArrowUpRight size={16}/></button></div></footer>
           </section>}
         </>}
       </div>

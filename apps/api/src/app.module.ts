@@ -22,10 +22,11 @@ import { StudioModule } from "./modules/studio/studio.module";
 import { AuthenticationGuard } from "./modules/auth/authentication.guard";
 import { MorphModule } from "./modules/morph/morph.module";
 import { AtomicModule } from "./modules/atomic/atomic.module";
+import { LocalBridgeModule } from "./modules/local-bridge/local-bridge.module";
 
 // @Module 是 NestJS 的模块说明；Nest 根据它自动创建并连接各服务的依赖。
 @Module({
-  imports: [ObjectStorageModule, DatabaseModule, AuthModule, AdminModule, AgentModule, CoursesModule, CreationStorageModule, GenerationModule, LearningModule, KnowledgeModule, PortalModule, RagModule, StudioModule, MorphModule, AtomicModule],
+  imports: [ObjectStorageModule, DatabaseModule, AuthModule, AdminModule, AgentModule, CoursesModule, CreationStorageModule, GenerationModule, LearningModule, KnowledgeModule, PortalModule, RagModule, StudioModule, MorphModule, AtomicModule, LocalBridgeModule],
   controllers: [HealthController],
   providers: [CloudCacheService, { provide: APP_GUARD, useClass: AuthenticationGuard }, {provide:APP_GUARD,useClass:WorkflowFeatureGuard}],
 })

@@ -12,6 +12,9 @@ test('课程分类数量随开放状态与搜索变化，不再以全部目录�
  const resources=courseResources([{id:'open',title:'配色',category:'设计基础',availability:'trial'},{id:'planned',title:'图表',category:'设计方法',availability:'coming_soon'}],[]);
  assert.deepEqual(filterCourseResources(resources,{availability:'available'}).facets,{'设计基础':1});assert.deepEqual(filterCourseResources(resources,{availability:'planned'}).facets,{'设计方法':1});assert.equal(filterCourseResources(resources,{availability:'all',query:'配色'}).total,1);assert.equal(filterCourseResources(resources,{availability:'available',stage:'completed'}).total,0);
  assert.equal(atomicContentLabel({id:'morph-handoff-atom-example',kind:'teaching'}),'知识大纲');
+ assert.equal(atomicContentLabel({id:'morph-handoff-atom-example',kind:'teaching',assetCount:1}),'教学原子');
+ assert.equal(atomicContentLabel({id:'morph-handoff-atom-example',kind:'teaching',assetCount:1,readiness:'outline'}),'知识大纲');
+ assert.equal(atomicContentLabel({id:'morph-handoff-course-example',kind:'course'}),'原子组合课程');
 });
 
 test('系列课程保留10次课、19处课程节点和全部34处下级知识内容',async()=>{

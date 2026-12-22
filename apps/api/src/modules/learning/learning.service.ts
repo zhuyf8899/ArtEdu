@@ -4,6 +4,7 @@ import type { QueryResultRow } from "pg";
 import type { Actor } from "../auth/auth.service";
 import { DatabaseService } from "../database/database.service";
 import type {
+  AtomicPlan,
   CreateLearningNoteInput,
   CreateLearningTaskInput,
   UpdateLearningNoteInput,
@@ -135,6 +136,35 @@ export class LearningService {
       // Topics are authored lesson titles/steps, not inferred knowledge-point mastery.
       learningLessons: learningLessons.rows,
     };
+  }
+
+  async saveAtomicPlan(actor: Actor, plan: AtomicPlan) {
+    return this.database.transaction(async client => {
+      // Serialize repeated saves from the same learner without locking other accounts.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ['atomic-plan:' + actor.id]);
+      const rows = await client.query<{id:string;revision:number;title:string;pending:boolean}>(`
+        SELECT n.id,v.revision,v.payload->>'title' title,EXISTS(
+          SELECT 1 FROM learning_tasks t WHERE t.user_id=$1 AND t.task_type='atom'
+          AND t.target_id=n.id AND COALESCE(t.target_revision,n.published_revision)=v.revision AND t.status='pending'
+        ) pending
+        FROM jsonb_to_recordset($2::jsonb) AS step(id text,revision integer)
+        JOIN atomic_nodes n ON n.id=step.id AND n.archived_at IS NULL AND n.kind='teaching'
+        JOIN atomic_versions v ON v.node_id=n.id AND v.revision=step.revision AND v.status='published'
+        WHERE v.payload->>'readiness' IS DISTINCT FROM 'outline'
+        FOR SHARE OF n,v`, [actor.id,JSON.stringify(plan.steps)]);
+      if(rows.rowCount!==plan.steps.length) throw new BadRequestException('包含未开放或仅有大纲的原子，请刷新后重新选择');
+      const base = await client.query("SELECT COALESCE(max(sort_order),0) AS last FROM learning_tasks WHERE user_id=$1",[actor.id]);
+      let added=0;
+      for(const [index,step] of plan.steps.entries()){
+        const atom=rows.rows.find(row=>row.id===step.id)!;
+        if(atom.pending)continue;
+        await client.query(`INSERT INTO learning_tasks(id,user_id,title,task_type,target_id,target_revision,sort_order)
+          VALUES($1,$2,$3,'atom',$4,$5,$6)`,['learning-task-'+randomUUID(),actor.id,
+          (plan.title+' · '+(index+1)+' · '+atom.title).slice(0,120),step.id,step.revision,base.rows[0].last+index+1]);
+        added++;
+      }
+      return {added,existing:plan.steps.length-added};
+    });
   }
 
   async createTask(actor: Actor, input: CreateLearningTaskInput) {

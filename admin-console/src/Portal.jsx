@@ -2,7 +2,7 @@ import { PageLoading } from "./PageLoading.jsx";
 /**
  * 【学生门户】提供 LocalLogin 登录界面和 UserPortal 门户布局，按 App 传入的 section 显示课程、创作、社区等页面。先找这两个导出函数，再按需追页面加载和事件处理，图标与样式细节可后读。
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowClockwise, ArrowRight, BookOpenText, Brain, CheckCircle, CirclesThreePlus,
   Compass, GraduationCap, GridFour, House, ImageSquare, Lightbulb,
@@ -278,6 +278,7 @@ export function UserPortal({ account, onSwitchAccount, onEnterAdmin, section = "
         {data.workflows.length ? <section className="workflow-grid">{data.workflows.slice(0, 3).map((workflow) => <article className="workflow-card" key={workflow.id}><WorkflowGlyph entryType={workflow.entryType} /><span>{workflow.category}</span><h3>{workflow.name}</h3><p>{workflow.description}</p><button onClick={() => onNavigate(`/studio?workflow=${encodeURIComponent(workflow.id)}`)}>打开此工作流 <ArrowRight size={16} weight="bold" /></button></article>)}</section> : !portalLoading && !portalError && <HomeDataState title="暂无已发布工作流" text="教师发布工作流后，会在这里展示推荐创作路径。" action="进入设计工具" onRetry={() => navigateSection("studio")} />}
       </>}
 
+      <SectionBoundary key={section} onNavigate={onNavigate}>
       <Suspense fallback={<PageLoading label="正在加载页面…" />}>
         {section === "courses" && <AtomicLearningHub account={account} library={learningLibrary || (learningCourseId ? 'legacy' : '')} nodeId={learningNodeId} revision={learningNodeRevision} legacyCourseId={learningCourseId} onNavigate={onNavigate} legacy={<LearningLibrary accountId={account.id} variant={morph ? 'morph' : 'classic'} initialCourseId={learningCourseId} initialLessonId={learningLessonId} onCourseChange={syncCourse} onNavigate={onNavigate} onNotice={showToast} />} />}
         {section === 'curriculum' && <CurriculumComposer courses={data.courses} topic={curriculumTopic} courseId={learningCourseId} nodeId={learningNodeId} revision={learningNodeRevision} loading={portalLoading} error={portalError} onRetry={loadPortalData} onNavigate={onNavigate} onNotice={showToast}/>}
@@ -292,6 +293,7 @@ export function UserPortal({ account, onSwitchAccount, onEnterAdmin, section = "
 
         {section === "creation" && <AiCreationWorkspace account={account} ready={!portalLoading && isLive} onCreate={createFromConversation} onSuggest={suggestFollowups} creation={data.creation} onNotice={showToast} showHistory={creationHistoryOpen} startNew={creationStartNew} conversationId={creationId} backLabel={creationReturn?.to ? creationReturn.label : "返回首页"} onBack={() => onNavigate(creationReturn?.to || "/")} />}
       </Suspense>
+      </SectionBoundary>
       </div>
     </main>
     {morph && !standalone && <MorphFooter onNavigate={onNavigate}/>}
@@ -389,4 +391,18 @@ function searchSourcesFromRun(toolCalls) {
     }
   }
   return sources.slice(0, 12);
+}
+
+class SectionBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) { console.error('页面加载失败', error); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <section className="portal-empty" role="alert">
+      <h2>这个页面暂时无法显示</h2>
+      <button className="button" onClick={() => window.location.reload()}>重新加载</button>
+      <button className="button secondary" onClick={() => this.props.onNavigate('/')}>返回首页</button>
+    </section>;
+  }
 }

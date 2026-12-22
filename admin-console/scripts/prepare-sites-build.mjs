@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,6 +12,16 @@ const hosting = path.join(root, ".openai", "hosting.json");
 for (const file of [index, worker, hosting]) {
   if (!existsSync(file)) throw new Error("Missing Sites build input: " + file);
 }
+
+// Check the compiled assets actually shipped, including lazy-loaded routes.
+const assets = path.join(dist, "client", "assets");
+let hasToolsPage = false;
+for (const name of readdirSync(assets).filter(name => name.endsWith(".js"))) {
+  const code = readFileSync(path.join(assets, name), "utf8");
+  if (/\bSkillToolsBanner\b/.test(code)) throw Error("Obsolete SkillToolsBanner reference in " + name);
+  if (code.includes("专项技能工具")) hasToolsPage = true;
+}
+if (!hasToolsPage) throw Error("Missing skill tools page in production assets");
 
 mkdirSync(path.join(dist, "server"), { recursive: true });
 mkdirSync(path.join(dist, ".openai"), { recursive: true });

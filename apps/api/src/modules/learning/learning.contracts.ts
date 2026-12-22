@@ -32,3 +32,12 @@ export type CreateLearningTaskInput = z.infer<typeof createLearningTaskSchema>;
 export type UpdateLearningTaskInput = z.infer<typeof updateLearningTaskSchema>;
 export type CreateLearningNoteInput = z.infer<typeof createLearningNoteSchema>;
 export type UpdateLearningNoteInput = z.infer<typeof updateLearningNoteSchema>;
+
+export const atomicPlanSchema = z.object({
+  title: z.string().trim().min(1).max(80),
+  steps: z.array(z.object({
+    id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+    revision: z.number().int().positive().max(2147483647),
+  }).strict()).min(1).max(50),
+}).strict().refine(plan => new Set(plan.steps.map(s => s.id)).size === plan.steps.length, '同一原子只能添加一次');
+export type AtomicPlan = z.infer<typeof atomicPlanSchema>;

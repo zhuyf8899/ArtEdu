@@ -104,7 +104,28 @@ export async function verifyOfficeArchive(buffer, signal) {
 export async function readPreviewBlob(src, signal) {
   const url = new URL(src, location.origin);
   if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) throw Error('仅支持平台内授权文件预览。');
-  const response = await fetch(url, { credentials: 'include', redirect: 'error', signal });
+  const load = () => fetch(url, { credentials: 'include', redirect: 'error', signal });
+  let response = await load();
+  if (response.status === 429) {
+    const delay = response.headers.get('retry-after');
+    if (delay !== null && /^\d+$/.test(delay) && Number(delay) <= 4) {
+      await response.body?.cancel();
+      signal?.throwIfAborted();
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', cancel);
+          resolve();
+        }, Math.max(1, Number(delay)) * 1000);
+        function cancel() { clearTimeout(timer); reject(signal.reason); }
+        signal?.addEventListener('abort', cancel, {once:true});
+      });
+      response = await load();
+    }
+    if (response.status === 429) {
+      const seconds = response.headers.get('retry-after');
+      throw Error(seconds && /^\d+$/.test(seconds) ? `附件访问频繁，请在 ${seconds} 秒后重试。` : '附件访问频繁，请稍后重试。');
+    }
+  }
   if (!response.ok) throw Error(response.status === 401 ? '登录已过期，请重新登录后预览。' : response.status === 403 ? '当前账号没有此文件的查看权限。' : '文件暂时无法读取，请重试。');
   if (Number(response.headers.get('content-length')) > MAX_PREVIEW_BYTES) throw Error('文件超过 32 MB，请下载原件查看。');
   const reader = response.body.getReader(), chunks = []; let size = 0;

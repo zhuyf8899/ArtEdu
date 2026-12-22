@@ -169,7 +169,7 @@ test('案例封面不会被 Grid 固有尺寸撑开，MORPH 详情与视频不�
 
 test('真实案例组件区分视频和文档，保留播放及下载权限且不显示媒体文件名', async () => {
   const [{createServer},React,{renderToStaticMarkup}] = await Promise.all([import('vite'),import('react'),import('react-dom/server')]);
-  const server = await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
+  const server = await createServer({configFile:false,plugins:[(await import('@vitejs/plugin-react')).default()],optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false,watch:null},appType:'custom'});
   try {
     const {CaseStoryView} = await server.ssrLoadModule('/src/CaseStoryView.jsx');
     for (const exhibition of [false,true]) {

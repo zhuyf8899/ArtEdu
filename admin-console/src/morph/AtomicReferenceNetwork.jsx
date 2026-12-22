@@ -22,7 +22,14 @@ function ReferenceElement({node,onSelect,onNavigate,root=false}){
  return createElement(node.tag,props,...node.children.map((child,index)=>typeof child==='string'?referenceText(child):<ReferenceElement node={child} key={index} onSelect={onSelect} onNavigate={onNavigate}/>));
 }
 export function AtomicReferenceNetwork({accountId,serial,onNavigate,edition='original'}){
- const frame=useRef(null);
+ const frame=useRef(null), viewer=useRef(null);
+ const [zoom,setZoom]=useState(false);
+ useEffect(()=>{
+  if(!zoom)return;
+  const dialog=viewer.current;
+  dialog.showModal();
+  return ()=>dialog.close();
+ },[zoom]);
  const root=useRef(null),[topic,setTopic]=useState(''),[data,setData]=useState({items:[]}),[loading,setLoading]=useState(true),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
  useEffect(()=>{
   if(edition==='november')return;
@@ -40,13 +47,23 @@ export function AtomicReferenceNetwork({accountId,serial,onNavigate,edition='ori
    const {type,kind,id,title}=event.data??{};
    if(type!=='atomic-page-open'||!['course','catalog','node'].includes(kind)||typeof id!=='string'||id.length>160)return;
    const item=data.items.find(item=>item.revision===item.publishedRevision && (kind==='node'?item.id==='morph-nov-'+id:item.kind==='course'&&item.title===(title||id)));
+   setZoom(false);
    if(item)onNavigate(atomicUrl(item.id,item.revision,item.kind==='course'?'courses':'atoms'));
    else setTopic(typeof title==='string'?title.slice(0,160):id);
   };
   window.addEventListener('message',openNode);
   return()=>window.removeEventListener('message',openNode);
  },[data,edition,onNavigate]);
- return <div className="atomic-reference-scope" ref={root}>{edition==='november'?<div className="november-course-network"><ReferenceElement node={networkTemplate.children[0]} onSelect={setTopic} onNavigate={onNavigate}/><iframe ref={frame} title="学院课程知识网络" src="/morph-november/knowledge-network/network-current/index.html" sandbox="allow-scripts" allowFullScreen/></div>:<ReferenceElement node={networkTemplate} root onSelect={setTopic} onNavigate={onNavigate}/>}{topic&&<ReferenceTopicDialog topic={topic} data={data} loading={loading} error={error} onRetry={()=>setAttempt(v=>v+1)} onClose={()=>setTopic('')} onNavigate={onNavigate}/>}</div>;
+ return <div className="atomic-reference-scope" ref={root}>{edition==='november'?<div className="november-course-network"><ReferenceElement node={networkTemplate.children[0]} onSelect={setTopic} onNavigate={onNavigate}/><div className="network-viewport">
+  <button className="network-enlarge" onClick={()=>setZoom(true)}>展开课程网络 <ArrowUpRight size={16}/></button>
+  {zoom?<dialog className="network-dialog" ref={viewer} onCancel={()=>setZoom(false)} aria-label="课程网络大图">
+    <header><span>滑动查看更多节点</span><button onClick={()=>setZoom(false)}>关闭 <X size={16}/></button></header>
+    <div tabIndex={0} className="network-scroll"><NetworkFrame frame={frame}/></div>
+  </dialog>:<NetworkFrame frame={frame}/>}
+ </div></div>:<ReferenceElement node={networkTemplate} root onSelect={setTopic} onNavigate={onNavigate}/>}{topic&&<ReferenceTopicDialog topic={topic} data={data} loading={loading} error={error} onRetry={()=>setAttempt(v=>v+1)} onClose={()=>setTopic('')} onNavigate={onNavigate}/>}</div>;
+}
+function NetworkFrame({frame}){
+ return <iframe ref={frame} title="学院课程知识网络" src="/morph-november/knowledge-network/network-current/index.html" sandbox="allow-scripts" allowFullScreen/>;
 }
 function ReferenceTopicDialog({topic,data,loading,error,onRetry,onClose,onNavigate}){
  const dialog=useRef(null),words=topic.replaceAll('\n','').split(/[、与\s/]+/).filter(word=>word.length>=2),matches=data.items.filter(item=>words.some(word=>(item.title||'').includes(word))),items=matches.length?matches:data.items.filter(item=>item.kind==='teaching').slice(0,6);

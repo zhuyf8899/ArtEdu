@@ -35,7 +35,7 @@ const emptyToolForm = () => ({ category: "", name: "", detail: "", href: "https:
  */
 const nodesCarryPrompt = (nodes, edges, id) => hasDownstreamPrompt(nodes, edges, id);
 
-function WorkflowStudioContent({ accountId, initialWorkflowId, initialRunId = "", builderOpen = false, initialEditId = "", workflowCatalogRequested = false, onNavigate, onNotice, canPublish = false, canManageToolDirectory = false, variant = 'classic' }) {
+function WorkflowStudioContent({ accountId, initialWorkflowId, initialRunId = "", builderOpen = false, initialEditId = "", workflowCatalogRequested = false, onNavigate, onNotice, onRecommend, canPublish = false, canManageToolDirectory = false, variant = 'classic' }) {
   const [workflows, setWorkflows] = useState([]);
   const [catalogState,setCatalogState]=useState('loading'),[catalogError,setCatalogError]=useState('');
   const [catalogQuery,setCatalogQuery]=useState('');
@@ -67,7 +67,6 @@ function WorkflowStudioContent({ accountId, initialWorkflowId, initialRunId = ""
   const [run, setRun] = useState(null);
   const [loading, setLoading] = useState(false);
   const [openError, setOpenError] = useState("");
-  const [recommendOpen,setRecommendOpen]=useState(false);
   const opening = useRef(0);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -158,11 +157,11 @@ function WorkflowStudioContent({ accountId, initialWorkflowId, initialRunId = ""
       <WorkflowAdmin showToast={onNotice} canPublish={canPublish} initialWorkflowId={initialEditId} onWorkflowNavigate={(id) => onNavigate(withReturnTarget(studioUrl({builder:true,edit:id}), context.to))} />
     </Suspense>
   </div>;
-  return <section className="workflow-catalog" id="workflow-catalog">
+  return <section className="workflow-catalog">
     {variant === 'morph' && <MorphPageBanner title="专项技能工具" eyebrow="SKILL TOOLS"/>}
     <StudioReturnButton context={context} onNavigate={onNavigate}/>
     <div className={variant === 'morph' ? 'container morph-tool-catalog' : undefined}>
-    <ToolDirectory accountId={accountId} onRecommend={()=>setRecommendOpen(true)} variant={variant} canManage={canManageToolDirectory} onNotice={onNotice} onNavigate={onNavigate} onOpenWorkflowBuilder={openBuilder} onReadyChange={setToolsReady} />
+    <ToolDirectory accountId={accountId} onRecommend={onRecommend} variant={variant} canManage={canManageToolDirectory} onNotice={onNotice} onNavigate={onNavigate} onOpenWorkflowBuilder={openBuilder} onReadyChange={setToolsReady} />
     {/* 工具入口之后必须有节点工作流列表：之前这一块被工具目录挤掉了，学生根本点不进工作流。 */}
     <div className="workflow-catalog__list" id="workflow-catalog" ref={workflowCatalog}>
       <header className="workflow-catalog__toolbar">
@@ -283,13 +282,18 @@ function StudioReturnButton({context,onNavigate}) {
 
 export function WorkflowStudio(props){
  const {enabled}=useComfyFeature();
+ const [recommendOpen,setRecommendOpen]=useState(false);
+ const openRecommendation=()=>setRecommendOpen(true);
  const workflowCatalogRequested = new URLSearchParams(window.location.search).get('view') === 'workflows' || window.location.hash === '#workflow-catalog';
- if(enabled===true)return <WorkflowStudioContent {...props} workflowCatalogRequested={workflowCatalogRequested}/>;
- const tools = <ToolDirectory accountId={props.accountId} variant={props.variant} canManage={props.canManageToolDirectory} onNotice={props.onNotice} onNavigate={props.onNavigate}/>;
- return <section className="workflow-catalog">
-   {props.variant === 'morph' && <SkillToolsBanner accountId={props.accountId} onNotice={props.onNotice}/>}
+ const tools = <ToolDirectory accountId={props.accountId} onRecommend={openRecommendation} variant={props.variant} canManage={props.canManageToolDirectory} onNotice={props.onNotice} onNavigate={props.onNavigate}/>;
+ return <>{enabled===true
+   ? <WorkflowStudioContent {...props} onRecommend={openRecommendation} workflowCatalogRequested={workflowCatalogRequested}/>
+   : <section className="workflow-catalog">
+   {props.variant === 'morph' && <MorphPageBanner title="专项技能工具" eyebrow="SKILL TOOLS"/>}
    <StudioReturnButton context={returnContext()} onNavigate={props.onNavigate}/>
    {(workflowCatalogRequested||props.initialWorkflowId||props.initialRunId||props.builderOpen)&&<ComfyDisabled/>}
    {props.variant === 'morph' ? <div className="container morph-tool-catalog">{tools}</div> : tools}
- </section>;
+ </section>}
+ {recommendOpen&&<ToolRecommendationDialog accountId={props.accountId} onClose={()=>setRecommendOpen(false)} onNotice={props.onNotice}/>}
+ </>;
 }

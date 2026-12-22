@@ -1,13 +1,15 @@
 import { randomId } from './randomId.js';
 export const atomicAttachmentAccept='.jpg,.jpeg,.png,.webp,.pdf,.docx,.pptx,.txt,.md,.csv,.mp4,.webm';
 const extensions=new Set(atomicAttachmentAccept.split(','));
-export function selectAtomicAttachments(current,files,existingCount=0){
+export function selectAtomicAttachments(current,files,existingCount=0,policy=null){
  const next=[...current],errors=[];
  for(const file of files){
   const extension='.'+file.name.split('.').pop().toLowerCase();
   if(!extensions.has(extension)){errors.push(`${file.name}：不支持此文件类型`);continue;}
   if(!file.size){errors.push(`${file.name}：不能上传空文件`);continue;}
-  if(!['.mp4','.webm'].includes(extension)&&file.size>10*1024*1024){errors.push(`${file.name}：非视频文件不能超过 10 MiB`);continue;}
+  const video=['.mp4','.webm'].includes(extension);
+  const limit=video?policy?.videoBytes:(policy?.fileBytes??10*1024*1024);
+  if(limit&&file.size>limit){errors.push(`${file.name}：${video?'视频':'非视频文件'}不能超过 ${limit/1024/1024} MiB`);continue;}
   if(next.some(item=>item.file.name===file.name&&item.file.size===file.size&&item.file.lastModified===file.lastModified))continue;
   if(existingCount+next.length>=12){errors.push('每个原子最多十二个附件，请移除待上传文件后重选');break;}
   next.push({key:randomId(),file,status:'queued',progress:0,error:''});

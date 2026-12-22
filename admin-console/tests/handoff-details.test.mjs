@@ -82,7 +82,7 @@ test('course mutations synchronize detail, catalog and home, and return navigati
 
 test('real course card markup renders progress, badge and action from the same saved response',async()=>{
   const [{createServer},React,{renderToStaticMarkup}]=await Promise.all([import('vite'),import('react'),import('react-dom/server')]);
-  const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
+  const server=await createServer({configFile:false,plugins:[(await import('@vitejs/plugin-react')).default()],optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false,watch:null},appType:'custom'});
   try {
     const {MorphCourseCard}=await server.ssrLoadModule('/src/morph/MorphCatalog.jsx');
     for(const [progress,label,action] of [[0,'未开始','开始学习'],[67,'进行中','继续学习'],[100,'已完成','回顾课程']]) {

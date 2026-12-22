@@ -3,6 +3,7 @@ import type { FastifyRequest } from "fastify";
 import { parseInput } from "../../common/validation";
 import { AuthService } from "../auth/auth.service";
 import {
+  atomicPlanSchema,
   createLearningNoteSchema,
   createLearningTaskSchema,
   updateLearningNoteSchema,
@@ -23,6 +24,11 @@ export class LearningController {
   @Get()
   async dashboard(@Req() request: FastifyRequest) {
     return this.learning.getDashboard(await this.auth.getActor(request));
+  }
+
+  @Post("atomic-plan")
+  async saveAtomicPlan(@Req() request: FastifyRequest, @Body() body: unknown) {
+    return this.learning.saveAtomicPlan(await this.auth.getActor(request), parseInput(atomicPlanSchema, body));
   }
 
   @Post("tasks")

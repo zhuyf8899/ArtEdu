@@ -31,8 +31,13 @@ export function AtomicCourseBuilder({ steps, initialSteps = [], onChange }) {
   const remove = id => onChange(steps.filter(step => step.atomId !== id).map(step => ({
     ...step, prerequisites: step.prerequisites.filter(parent => parent !== id),
   })));
-  const add = item => {
+  const [outlines,setOutlines]=useState(()=>new Set(initialSteps.filter(s=>s.readiness==='outline').map(s=>s.atomId+'@'+s.revision)));
+  const remember = item => {
+    if(item.readiness==='outline')setOutlines(previous=>new Set([...previous,item.id+'@'+item.revision]));
     setTitles(currentTitles => ({ ...currentTitles, [item.id]: item.title }));
+  };
+  const add = item => {
+    remember(item);
     onChange([...steps, { atomId: item.id, revision: item.revision, required: true, context: '', task: '', prerequisites: [] }]);
   };
 
@@ -43,12 +48,18 @@ export function AtomicCourseBuilder({ steps, initialSteps = [], onChange }) {
         placeholder="搜索标题、知识点或学习目标" onChange={event => { setQuery(event.target.value); setPage(1); }}/>
       <p role="status">{!current ? '正在加载原子…' : current.error ? '' : `${current.total} 个匹配原子`}</p>
       {current?.error && <p role="alert">{current.error} <button type="button" onClick={() => setAttempt(value => value + 1)}>重试</button></p>}
-      {current?.items?.length === 0 && <p>{query.trim() ? '没有匹配结果，请换一个关键词。' : '暂无已发布原子。原子审核发布后会出现在这里。'}</p>}
+      {current?.items?.length === 0 && <p>{query.trim() ? '没有匹配结果，请换一个关键词。' : '暂无已发布原子。原子发布后会出现在这里。'}</p>}
       {current?.items?.length > 0 && <div className="authoring-picker-results">{current.items.map(item => {
-        const added = steps.some(step => step.atomId === item.id);
-        return <button type="button" key={item.id} disabled={added || steps.length >= 50} onClick={() => add(item)}>
-          <span>{item.title}<small>{[item.direction, atomicKinds[item.kind], `v${item.revision}`].filter(Boolean).join(' · ')}</small></span>
-          {added ? <span className="authoring-picker-added"><Check size={16}/>已添加</span> : <Plus size={18} aria-hidden="true"/>}
+        const index = steps.findIndex(step => step.atomId === item.id);
+        const added = index !== -1;
+        const upgrade = added && steps[index].revision < item.revision;
+        return <button type="button" key={item.id} disabled={added ? !upgrade : steps.length >= 50} title={item.summary} onClick={() => {
+          if (!upgrade) return add(item);
+          remember(item);
+          updateStep(index,{revision:item.revision});
+        }}>
+          <span>{item.title}<small>{[item.direction, item.readiness==='outline'?'仅大纲':atomicKinds[item.kind], item.teacherName||item.author, `v${item.revision}`, `${item.assetCount||0} 个附件`].filter(Boolean).join(' · ')}</small></span>
+          {upgrade ? <span>从 v{steps[index].revision} 更新到 v{item.revision}</span> : added ? <span className="authoring-picker-added"><Check size={16}/>已添加</span> : <Plus size={18} aria-hidden="true"/>}
         </button>;
       })}</div>}
       {current?.total > pageSize && <div className="atomic-pagination">
@@ -74,6 +85,8 @@ export function AtomicCourseBuilder({ steps, initialSteps = [], onChange }) {
               <button type="button" aria-label={`移除${stepTitle(step.atomId)}`} onClick={() => remove(step.atomId)}><X size={16}/></button>
             </div>
           </header>
+          {outlines.has(step.atomId+'@'+step.revision)&&<p className="atomic-notice">仅大纲 · {step.required?'本项会影响必修完成率。':'本项可先阅读。'}可在原子列表查找已发布的新版本。</p>}
+          {initialSteps.some(s=>s.atomId===step.atomId&&s.revision<step.revision)&&<small>已在本次编排更新版本，请核对学习要求。原版本的学习记录保留。</small>}
           {invalid && <p role="alert">先修原子需排在本项之前。可调整顺序或清除先修。 <button type="button" onClick={() => updateStep(index, { prerequisites: step.prerequisites.filter(id => previous.some(item => item.atomId === id)) })}>移除冲突先修</button></p>}
           <details className="authoring-options">
             <summary>学习要求与任务</summary>

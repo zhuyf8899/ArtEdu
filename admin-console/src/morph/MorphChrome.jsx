@@ -15,6 +15,7 @@ import './catalog-controls.css';
 import './handoff-details.css';
 import './integration-polish.css';
 import './november-design.css';
+import './learning-updates.css';
 
 const items = [['courses','原子课程','/learning'],['community','案例社区','/community'],['studio','技能工具','/studio']];
 export function MorphLink({ href, onNavigate, children, ...props }) {
@@ -22,6 +23,9 @@ export function MorphLink({ href, onNavigate, children, ...props }) {
 }
 export function MorphNav({ account, section, creation, onNavigate, onSwitchAccount, onEnterAdmin }) {
   const [open,setOpen] = useState(false), [query,setQuery] = useState('');
+  const menu = useRef(null);
+  const closeMenu = () => menu.current?.close();
+  const visit = href => { closeMenu(); onNavigate(href); };
   const root = useRef(null), trigger = useRef(null);
   useEffect(() => {
     const click = e => { if(!root.current?.contains(e.target)) setOpen(false); };
@@ -34,6 +38,11 @@ export function MorphNav({ account, section, creation, onNavigate, onSwitchAccou
   const remaining = dailyQuotaLabel(creation?.quota);
   return <nav className="site-nav morph-nav" aria-label="主导航">
     <div className="nav-left"><MorphLink className="brand" href="/" onNavigate={onNavigate}><img className="morph-wordmark" src="/assets/morph-wordmark-dark.png" alt="MORPH 洛图" fetchPriority="high" decoding="async" width="190" height="32" /></MorphLink><div className="nav-links">{items.map(([id,label,href])=><MorphLink key={id} className={section===id?'active':''} aria-current={section===id?'page':undefined} href={href} onNavigate={onNavigate}>{label}</MorphLink>)}</div></div>
+    <button className="compact-trigger" type="button" aria-haspopup="dialog" aria-controls="compact-navigation" onClick={()=>{setOpen(false);menu.current.showModal();}}>菜单</button>
+    <dialog ref={menu} id="compact-navigation" aria-label="站点导航" onClick={e=>{if(e.target===menu.current)closeMenu();}}>
+      <div><button onClick={closeMenu}>关闭菜单 <X size={18}/></button>
+      {[...items,['creation','对话空间','/create'],['history','历史','/create?history=1'],['favorites','收藏','/my-learning?view=favorites'],['space','我的空间','/my-learning']].map(([id,label,href])=><MorphLink key={id} href={href} onNavigate={visit} aria-current={section===id?'page':undefined}>{label}<ArrowRight size={18}/></MorphLink>)}</div>
+    </dialog>
     <div className="morph-nav-right">
       <div className="morph-nav-utilities">
         <MorphLink href="/create" onNavigate={onNavigate} aria-current={section==='creation'?'page':undefined}><ChatCircle size={17}/>对话空间</MorphLink>

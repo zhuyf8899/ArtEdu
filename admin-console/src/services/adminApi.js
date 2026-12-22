@@ -70,6 +70,9 @@ export const submitLessonWork = (courseId, lessonId, input) => request(`/courses
 export const getMyLearning = () => request("/me/learning-progress");
 export const getLearningSpace = () => request("/me/learning-space");
 export const getRecentCourseResources = () => request("/me/recent-resources");
+export const saveAtomicPlan = input => request('/me/learning-space/atomic-plan', {
+  method: 'POST', body: JSON.stringify(input),
+});
 export const createLearningTask = (input) => request("/me/learning-space/tasks", {
   method: "POST",
   body: JSON.stringify(input),

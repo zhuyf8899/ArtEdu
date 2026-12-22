@@ -4,12 +4,18 @@ import { createReadStream } from 'node:fs';
 import { AuthService } from '../auth/auth.service';
 import { parseAtomic as parseInput } from './atomic.contracts';
 import { resolveByteRange } from '../../common/byte-range';
+import { courseUploadPolicy } from '../../common/upload-policy';
 import { AtomicService } from './atomic.service';
 import { createAtomicSchema,saveAtomicSchema,atomicRevisionSchema,atomicDecisionSchema,atomicListSchema,atomicDetailSchema,atomicProgressSchema,atomicGradeSchema,atomicTaskSchema,atomicKnowledgeSchema,atomicLifecycleSchema } from './atomic.contracts';
 @Controller('atomic')
 export class AtomicController {
  constructor(private readonly atomic:AtomicService,private readonly auth:AuthService){}
  @Post('starter-drafts')async starterDrafts(@Req()req:FastifyRequest){return this.atomic.prepareStarterDrafts(await this.auth.getActor(req));}
+ @Get('upload-policy')async uploadPolicy(@Req()req:FastifyRequest){
+  await this.auth.getActor(req);
+  const {videoBytes,fileBytes}=courseUploadPolicy();
+  return {videoBytes,fileBytes,maxFiles:12};
+ }
  @Get('abilities')async abilities(@Req()req:FastifyRequest){return this.atomic.abilities(await this.auth.getActor(req));}
  @Get('knowledge/:id')async knowledge(@Req()req:FastifyRequest,@Param('id')id:string){return this.atomic.knowledgeLearning(await this.auth.getActor(req),id);}
  @Put('nodes/:id/knowledge')async bindKnowledge(@Req()req:FastifyRequest,@Param('id')id:string,@Body()body:unknown){return this.atomic.bindKnowledge(await this.auth.getActor(req),id,parseInput(atomicKnowledgeSchema,body));}

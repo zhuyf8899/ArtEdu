@@ -8,11 +8,20 @@ import { previewKind } from './documentPreview.js';
 
 function CaseAttachments({ assets, work, exhibition, title }) {
   const [document, setDocument] = useState(null);
+  const [ready,setReady]=useState({});
+  function seek(event, seconds) {
+    const video=event.currentTarget.closest('article').querySelector('video');
+    if(Number.isFinite(video.duration))video.currentTime=Math.min(video.duration,Math.max(0,video.currentTime+seconds));
+  }
   if (!assets.length) return null;
   const multipleVideos = assets.filter(asset => asset.asset_type === "video").length > 1;
   return <><section className="case-media-section"><h3>{title}</h3><div className={`case-related-assets${multipleVideos ? " case-related-assets--multiple-videos" : ""}`}>{assets.map(asset => <article className={`case-attachment${asset.asset_type === "video" ? " case-attachment--video" : ""}`} key={asset.id}>
     {asset.asset_type !== "video" && <header className="case-attachment__header"><strong>{asset.file_name}</strong><span>{asset.external_url ? "原作资料" : "附件"}</span></header>}
-    {asset.asset_type === "video" && <video controls preload="metadata" className="case-attachment__video" playsInline poster={exhibition ? work.previewUrl : undefined} src={asset.url} aria-label={`${work.title} · 作品视频`} />}
+    {asset.asset_type === "video" && <video controls preload="metadata" className="case-attachment__video" playsInline onLoadedMetadata={()=>setReady(old=>({...old,[asset.id]:true}))} poster={exhibition ? work.previewUrl : undefined} src={asset.url} aria-label={`${work.title} · 作品视频`} />}
+    {asset.asset_type === 'video' && ready[asset.id] && <div className="case-seek-actions">
+      <button onClick={e=>seek(e,-10)}>后退 10 秒</button>
+      <button onClick={e=>seek(e,10)}>快进 10 秒</button>
+    </div>}
     {asset.asset_type === 'document' && asset.preview_text && <details className="case-document-reading"><summary>阅读文稿</summary><div>{asset.mime_type === 'text/markdown' ? <AiMarkdown>{asset.preview_text}</AiMarkdown> : asset.preview_text}</div></details>}
     <footer className="case-attachment__actions">{asset.asset_type !== 'video' && asset.canDownload && asset.url?.startsWith('/api/') && previewKind(asset.file_name,asset.mime_type) !== 'unsupported' && <button type="button" className="course-material__preview-button" onClick={() => setDocument(asset)}>在线预览</button>}{asset.canDownload ? <a href={asset.url} download>下载文件</a> : asset.external_url ? <a href={asset.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">查看原始资料</a> : <em>作者未开放下载</em>}</footer>
   </article>)}</div></section>{document && <DocumentPreviewDialog fileName={document.file_name} mimeType={document.mime_type} src={document.url} downloadUrl={document.url} onClose={() => setDocument(null)} />}</>;

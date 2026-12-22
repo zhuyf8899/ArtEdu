@@ -39,6 +39,47 @@ export class KnowledgeService {
     return { nodes: nodes.rows, edges: edges.rows, bindings, goals: goals.rows, nodeGoals: nodeGoals.rows, catalog, available };
   }
 
+  private async atomicResources() {
+    const result = await this.database.query<{
+      node_id: string; target_type: 'atom' | 'atomic-course' | 'case'; target_id: string; revision: number | null; title: string; direction: string | null;
+    }>(`
+      WITH visible_atoms AS (
+        SELECT binding.knowledge_node_id AS node_id, atom.id, version.revision, version.payload->>'title' AS title,
+          version.payload->>'direction' AS direction, version.revision=atom.published_revision AS latest
+        FROM atomic_knowledge_bindings binding
+        JOIN knowledge_nodes knowledge ON knowledge.id=binding.knowledge_node_id AND knowledge.status='published' AND knowledge.show_in_network
+        JOIN atomic_nodes atom ON atom.id=binding.atom_id AND atom.kind='teaching' AND atom.archived_at IS NULL
+        JOIN atomic_versions version ON version.node_id=atom.id AND version.revision=binding.revision AND version.status='published'
+      ), course_steps AS (
+        SELECT course.id, version.revision, version.payload->>'title' AS title,
+          step->>'atomId' AS atom_id, (step->>'revision')::integer AS atom_revision
+        FROM atomic_nodes course
+        JOIN atomic_versions version ON version.node_id=course.id AND version.revision=course.published_revision AND version.status='published'
+        CROSS JOIN LATERAL jsonb_array_elements(version.payload->'steps') step
+        WHERE course.kind='course' AND course.archived_at IS NULL
+      ), reachable AS (
+        SELECT atom.* FROM visible_atoms atom
+        WHERE atom.latest OR EXISTS (SELECT 1 FROM course_steps step WHERE step.atom_id=atom.id AND step.atom_revision=atom.revision)
+      )
+      SELECT node_id,'atom' AS target_type,id AS target_id,revision,title,direction FROM reachable
+      UNION
+      SELECT atom.node_id,'atomic-course',course.id,course.revision,course.title,NULL
+      FROM reachable atom JOIN course_steps course ON course.atom_id=atom.id AND course.atom_revision=atom.revision
+      UNION
+      SELECT atom.node_id,'case',work.id,NULL,work.title,NULL
+      FROM reachable atom JOIN atomic_case_links link ON link.atom_id=atom.id JOIN works work ON work.id=link.work_id AND work.status='approved'
+      ORDER BY target_type,title,target_id,revision DESC
+    `);
+    return result.rows.map(row => {
+      const id = encodeURIComponent(row.target_id);
+      const href = row.target_type === 'case'
+        ? '/community?work=' + id
+        : '/learning?library=' + (row.target_type === 'atom' ? 'atoms' : 'courses') + '&node=' + id + '&revision=' + row.revision;
+      return { nodeId: row.node_id, targetType: row.target_type,
+        targetId: row.revision === null ? row.target_id : row.target_id + ':' + row.revision, title: row.title, direction: row.direction, revision: row.revision, status: 'published', href };
+    });
+  }
+
   async getManagedMap(actor: Actor) {
     this.auth.requireAnyRole(actor, ADMIN_MANAGEMENT_ROLES);
     const graph = await this.graph(true);
@@ -72,6 +113,12 @@ export class KnowledgeService {
         UNION ALL
         SELECT node_id, CASE activity_type WHEN 'learn' THEN 30 WHEN 'practice' THEN 70 ELSE 100 END
         FROM knowledge_activity_events WHERE user_id=$1
+        UNION ALL
+        SELECT e.knowledge_node_id, CASE e.stage WHEN 'completed' THEN 100 WHEN 'submitted' THEN 70 WHEN 'needs_revision' THEN 50 ELSE 30 END
+        FROM user_atomic_ability_evidence e
+        JOIN atomic_nodes a ON a.id=e.atom_id AND a.archived_at IS NULL
+        JOIN atomic_versions v ON v.node_id=e.atom_id AND v.revision=e.revision AND v.status='published'
+        WHERE e.user_id=$1
       )
       SELECT node_id, MAX(score)::int AS progress, COUNT(*) FILTER (WHERE score>0)::int AS evidence_count FROM evidence GROUP BY node_id
     `, [userId]);
@@ -79,7 +126,9 @@ export class KnowledgeService {
   }
 
   async getMap(actor: Actor) {
-    const [graph, progress, path] = await Promise.all([this.graph(false), this.progress(actor.id), this.database.query('SELECT title,node_ids AS "nodeIds",updated_at AS "updatedAt" FROM knowledge_learning_paths WHERE user_id=$1',[actor.id])]);
+    const [graph, progress, path, atomicResources] = await Promise.all([this.graph(false), this.progress(actor.id), this.database.query('SELECT title,node_ids AS "nodeIds",updated_at AS "updatedAt" FROM knowledge_learning_paths WHERE user_id=$1',[actor.id]), this.atomicResources()]);
+    const bindings = [...graph.bindings.map(row => ({ ...this.mapBinding(row), ...graph.available.get(row.target_type+':'+row.target_id) })), ...atomicResources];
+    const linked = new Set(bindings.map(binding => binding.nodeId));
     const nodes = graph.nodes.map((row) => {
       const activity = progress.get(row.id) ?? { progress: 0, evidenceCount: 0 };
       return { ...this.mapNode(row), progressPercent: activity.progress, evidenceCount: activity.evidenceCount,
@@ -94,9 +143,9 @@ export class KnowledgeService {
         const rank = (id:string) => ids.includes(id) ? ids.indexOf(id) : 100000;
         return rank(a.id)-rank(b.id) || (b.progressPercent-a.progressPercent) || (a.sortOrder-b.sortOrder);
       })
-      .filter(node => graph.bindings.some(binding => binding.node_id===node.id))
+      .filter(node => linked.has(node.id))
       .slice(0, 3).map((node) => ({ nodeId: node.id, reason: node.progressPercent > 0 ? "继续学习" : graph.edges.some(edge=>edge.relation==='prerequisite' && edge.to_node_id===node.id) ? "前置知识点已完成" : "可从此知识点开始" }));
-    return { nodes, edges: graph.edges.map(this.mapEdge), bindings: graph.bindings.map(row=>({...this.mapBinding(row),...graph.available.get(row.target_type+':'+row.target_id)})), recommendations,
+    return { nodes, edges: graph.edges.map(this.mapEdge), bindings, recommendations,
       path: path.rows[0] ?? {title:"我的学习路径",nodeIds:[]},
       summary: { total: nodes.length, completed: completed.size, inProgress: nodes.filter((node) => node.state === "in_progress").length } };
   }

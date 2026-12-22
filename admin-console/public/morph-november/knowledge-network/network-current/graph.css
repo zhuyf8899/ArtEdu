@@ -73,6 +73,14 @@ img[src$="jinyiyi.png"]{object-fit:cover;object-view-box:inset(8% 30% 60% 30%)}
 .subnode.branch-active{border-color:#8d79b0;background:#fff;opacity:1}
 .subedge.branch-active{stroke:#9c89b9;opacity:.7}
 
+@media (max-width: 850px) {
+  #items .item.compact:not(:hover):not(:focus-visible):not(.reveal) {
+    width: 10px; min-width: 0; height: 10px; min-height: 0;
+    padding: 0; border-radius: 50%;
+  }
+  #items .item.compact:not(:hover):not(:focus-visible):not(.reveal) .text { display: none; }
+}
+
 header{justify-content:flex-end}
 
 .overview-credit .overview-person{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;white-space:nowrap;margin-right:5px}
