@@ -45,5 +45,5 @@
 .plan-actions {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 @media(max-width:760px){.plan-columns {grid-template-columns:minmax(0,1fr)}.plan-columns section{max-height:340px}}
 
-.case-seek-actions{display:flex;justify-content:center;gap:12px;margin:10px auto}
+.case-seek-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:10px auto}
 .case-seek-actions button{padding:10px 15px;border:1px solid #deddf3;background:#f5f4ff;color:#4636ad;border-radius:10px;cursor:pointer}

@@ -190,6 +190,7 @@ export const workflowRunProgressSchema = z.object({
 });
 
 export const workInputSchema = z.object({
+  atomIds: z.array(z.string().trim().min(1).max(100)).max(12).optional(),
   story: caseStorySchema.omit({ collection: true }).optional(),
   title: z.string().trim().min(2).max(160),
   summary: z.string().trim().min(2).max(3000),

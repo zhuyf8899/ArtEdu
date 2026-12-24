@@ -41,3 +41,19 @@ export const atomicPlanSchema = z.object({
   }).strict()).min(1).max(50),
 }).strict().refine(plan => new Set(plan.steps.map(s => s.id)).size === plan.steps.length, '同一原子只能添加一次');
 export type AtomicPlan = z.infer<typeof atomicPlanSchema>;
+
+const bookmarkTarget=z.object({
+  kind:z.enum(['atom','tool']),id:z.string().trim().min(1).max(160),
+}).strict();
+export const bookmarkChange=z.object({
+  saved:z.boolean(),targets:z.array(bookmarkTarget).min(1).max(100),
+}).strict();
+export const copyId=z.string().uuid();
+export const conversationCopy=z.object({
+ title:z.string().trim().min(1).max(160),
+ messages:z.array(z.object({
+   role:z.enum(['user','assistant']),text:z.string().trim().min(1).max(60000)
+ }).strict()).min(1).max(100),
+}).strict().refine(value=>Buffer.byteLength(JSON.stringify(value))<=256*1024,'文字超过 256 KiB，请先导出到本地');
+export type ConversationCopy=z.infer<typeof conversationCopy>;
+export type BookmarkChange=z.infer<typeof bookmarkChange>;

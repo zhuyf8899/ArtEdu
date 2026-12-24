@@ -1,3 +1,4 @@
+import {ConversationCopies} from './ConversationCopies.jsx';
 import {TemporaryWorkflowCard} from "./TemporaryWorkflowCard.jsx";
 import {saveLocalWorkflow,ensureRemoteWorkflow} from "./temporaryWorkflowStore.js";
 /**
@@ -560,6 +561,9 @@ export function AiCreationWorkspace({ account, creation, ready = true, onCreate,
     <nav className="creation-canvas__history" id="artedu-creation-history" aria-label="历次创作对话" hidden={!historyOpen} inert={!historyOpen}>
       <div className="creation-canvas__history-label"><ChatCircleDots size={17} weight="bold" /><span>创作记录</span><b>{conversations.length}</b><button type="button" className="creation-canvas__history-close" aria-label="收起创作记录侧栏" title="收起侧栏" onClick={() => { setHistoryOpen(false); historyToggle.current?.focus(); }}><SidebarSimple size={17} /></button></div>
       <div className="creation-canvas__history-list">
+        <ConversationCopies key={account.id} accountId={account.id} current={activeConversation} running={runningIds.includes(activeId)} onRestore={item=>{
+          updateConversations(items=>[item,...items]);openConversation(item.id);
+        }}/>
         {conversations.length ? conversations.map((item) => <div className={`creation-canvas__history-item${item.id === activeId ? " is-active" : ""}`} key={item.id}>
           <button type="button" className="creation-canvas__history-open" onClick={() => openConversation(item.id)} title={item.title}>
             <span>{creationMethod(item.methodId).label}</span>
@@ -607,7 +611,7 @@ export function AiCreationWorkspace({ account, creation, ready = true, onCreate,
         <div className="creation-canvas__input">
               <label htmlFor="artedu-thread-prompt" className="sr-only">继续描述你的创作想法</label>
               <textarea ref={promptInput} id="artedu-thread-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={handlePromptKeyDown} placeholder={method.placeholder} rows={2} disabled={sending} />
-              <small className="cloud-cache-notice">对话保存在当前浏览器，换设备不会自动同步；成果可下载留存，参考附件 20 分钟后过期。创作记录菜单可导出对话。</small>
+              <small className="cloud-cache-notice">对话默认保存在当前浏览器。可在创作记录中手动同步文字或导出对话。参考附件 20 分钟后过期，请及时下载成果。</small>
               <div className="creation-canvas__toolbar">
                 <div className="creation-canvas__tools">
                 <input ref={referenceInput} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.docx,.pptx,.txt,.md,.csv" onChange={async (event) => {

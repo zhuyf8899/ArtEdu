@@ -583,7 +583,7 @@ export class StudioService {
         [JSON.stringify([{ id: workId }])],
       ),
       this.database.query<{ id: string; title: string }>(`
-        SELECT n.id, v.payload->>'title' AS title FROM atomic_case_links link
+        SELECT n.id,n.kind, v.payload->>'title' AS title FROM atomic_case_links link
         JOIN atomic_nodes n ON n.id=link.atom_id AND n.archived_at IS NULL
         JOIN atomic_versions v ON v.node_id=n.id AND v.revision=n.published_revision AND v.status='published'
         WHERE link.work_id=$1 ORDER BY title,n.id`, [workId]),
@@ -605,7 +605,7 @@ export class StudioService {
     await this.database.transaction(async (client) => {
       if (input.story?.coverAssetId || input.story?.steps.some(step => step.assetIds.length) || input.story?.blocks?.some(b => 'assetId' in b) || input.story?.plates?.some(p => p.assetIds.length)) throw new BadRequestException("请先保存草稿并上传文件，再关联案例图片");
       await client.query("INSERT INTO works (id,author_id,title,summary,discipline,status,story_json) VALUES ($1,$2,$3,$4,$5,'draft',$6::jsonb)", [id, actor.id, input.title, input.summary, input.discipline, JSON.stringify({ ...input.story, collection: "community" })]);
-      await this.replaceWorkRelations(client, id, input);
+      await this.replaceWorkRelations(client, id, input, actor);
     });
     return this.getWork(actor, id);
   }
@@ -669,7 +669,7 @@ export class StudioService {
         } catch (error) { throw new BadRequestException((error as Error).message); }
       }
       await client.query("UPDATE works SET title=$2,summary=$3,discipline=$4,story_json=COALESCE($5::jsonb,story_json),updated_at=CURRENT_TIMESTAMP WHERE id=$1", [workId, input.title, input.summary, input.discipline, storyForUpdate ? JSON.stringify(storyForUpdate) : null]);
-      await this.replaceWorkRelations(client, workId, input);
+      await this.replaceWorkRelations(client, workId, input, actor);
     });
     return this.getWork(actor, workId);
   }
@@ -826,7 +826,22 @@ export class StudioService {
     return this.mapRun(result.rows[0]);
   }
 
-  private async replaceWorkRelations(client: PoolClient, workId: string, input: WorkInput) {
+  private async replaceWorkRelations(client: PoolClient, workId: string, input: WorkInput, actor:Actor) {
+    if(input.atomIds!==undefined){
+      if(!actor.roles.some(role=>role==='admin'||role==='teacher'))throw new ForbiddenException('仅教师或管理员可维护教学关联');
+      const ids=[...new Set(input.atomIds)];
+      const nodes=await client.query(`SELECT n.id FROM atomic_nodes n JOIN atomic_versions v
+        ON v.node_id=n.id AND v.revision=n.published_revision AND v.status='published'
+        WHERE n.kind='teaching' AND n.archived_at IS NULL AND n.id=ANY($1::text[]) ORDER BY n.id FOR SHARE OF n,v`,[ids]);
+      if(nodes.rows.length!==ids.length)throw new BadRequestException('关联原子已下架或未发布，请重新选择');
+      // Preserve inaccessible links and other node types when editing existing cases.
+      await client.query(`DELETE FROM atomic_case_links link USING atomic_nodes n, atomic_versions v
+        WHERE link.work_id=$1 AND link.atom_id=n.id AND n.kind='teaching' AND n.archived_at IS NULL
+        AND v.node_id=n.id AND v.revision=n.published_revision AND v.status='published'
+        AND NOT(n.id=ANY($2::text[]))`,[workId,ids]);
+      await client.query(`INSERT INTO atomic_case_links(work_id,atom_id)
+        SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,[workId,ids]);
+    }
     if (input.workflowIds.length) {
       const workflows = await client.query("SELECT id FROM workflows WHERE id=ANY($1::text[]) AND status='published'", [input.workflowIds]);
       if (workflows.rowCount !== input.workflowIds.length) throw new BadRequestException("引用的工作流不存在或尚未发布");

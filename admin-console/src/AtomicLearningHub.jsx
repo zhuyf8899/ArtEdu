@@ -1,3 +1,5 @@
+import {OutlineGuide} from './OutlineGuide.jsx';
+import {useVideoProgress} from './videoProgress.js';
 import { useEffect,useRef,useState } from 'react';
 import { ArrowRight,ArrowLeft,Plus,CheckCircle,Stack,BookOpen,GitBranch,MagnifyingGlass } from '@phosphor-icons/react';
 import { atomicRequest,uploadAtomicFile } from './services/adminApi.js';
@@ -115,7 +117,7 @@ export function AtomicLearningHub({account,library='',nodeId='',revision='',lega
   </>}{lifecycleTarget&&<ContentLifecycleDialog item={lifecycleTarget} kind="atomic"
     onChange={input=>atomicRequest(`/nodes/${lifecycleTarget.id}/lifecycle`,'POST',{...input,revision:lifecycleTarget.revision})}
     onClose={()=>setLifecycleTarget(null)} onRefresh={()=>{setLifecycleTarget(null);refresh();}}
-    onDone={()=>{setLifecycleTarget(null);refresh();notify('内容状态已更新。');onReviewed?.();}}/>}{preview&&(preview.mimeType.startsWith('video/')?<AtomicVideoPreview asset={preview} onClose={()=>setPreview(null)}/>:<DocumentPreviewDialog src={preview.url} fileName={preview.fileName} mimeType={preview.mimeType} downloadUrl={preview.url} onClose={()=>setPreview(null)}/>)}
+    onDone={()=>{setLifecycleTarget(null);refresh();notify('内容状态已更新。');onReviewed?.();}}/>}{preview&&(preview.mimeType.startsWith('video/')?<AtomicVideoPreview key={preview.id} asset={preview} accountId={account.id} onClose={()=>setPreview(null)}/>:<DocumentPreviewDialog src={preview.url} fileName={preview.fileName} mimeType={preview.mimeType} downloadUrl={preview.url} onClose={()=>setPreview(null)}/>)}
   </div>
  </section>;
 }
@@ -138,7 +140,7 @@ function ReflectionSourcePicker({value,title,locked,onChange}){
   <div className="atomic-pagination"><button type="button" disabled={loading||page===1} onClick={()=>setPage(n=>n-1)}>上一页</button><span>第 {page} 页</span><button type="button" disabled={loading||page*24>=data.total} onClick={()=>setPage(n=>n+1)}>下一页</button></div>
  </>}</section>;
 }
-function AtomicVideoPreview({asset,onClose}){const dialog=useRef(null);const [failed,setFailed]=useState(false);useEffect(()=>{const previous=document.activeElement,element=dialog.current;element.showModal();return()=>{element.querySelector('video')?.pause();element.close();previous?.isConnected&&previous.focus();};},[]);return <dialog ref={dialog} className="atomic-video-dialog" aria-label="教学视频预览" onCancel={onClose}><header><strong>教学视频</strong><button onClick={onClose} aria-label="关闭视频预览">关闭</button></header><video src={asset.url} controls playsInline preload="metadata" onError={()=>setFailed(true)}/>{failed&&<p role="alert">视频暂时无法加载。<button onClick={()=>{setFailed(false);dialog.current.querySelector('video').load();}}>重新加载</button></p>}<p>支持拖动进度与全屏播放。<a href={asset.url} download={asset.fileName}>下载原件</a></p></dialog>;}
+function AtomicVideoPreview({asset,onClose,accountId}){const progress=useVideoProgress(accountId,'atom',asset.id);const dialog=useRef(null);const [failed,setFailed]=useState(false);useEffect(()=>{const previous=document.activeElement,element=dialog.current;element.showModal();return()=>{element.querySelector('video')?.pause();element.close();previous?.isConnected&&previous.focus();};},[]);return <dialog ref={dialog} className="atomic-video-dialog" aria-label="教学视频预览" onCancel={onClose}><header><strong>教学视频</strong><button onClick={onClose} aria-label="关闭视频预览">关闭</button></header><video src={asset.url} controls playsInline preload="metadata" ref={progress.ref} onError={()=>setFailed(true)}/>{failed&&<p role="alert">视频暂时无法加载。<button onClick={()=>{setFailed(false);dialog.current.querySelector('video').load();}}>重新加载</button></p>}<p>{!failed&&progress.label&&<button type="button" className="atomic-button" onClick={progress.resume}>{progress.label}</button>} 支持拖动进度与全屏播放。<a href={asset.url} download={asset.fileName}>下载原件</a></p></dialog>;}
 function SubmissionForm({label,busy,onSubmit}){const [text,setText]=useState('');return <form className="atomic-submission-form" onSubmit={e=>{e.preventDefault();onSubmit(text);}}><label>{label}<textarea required minLength={10} maxLength={10000} value={text} onChange={e=>setText(e.target.value)} placeholder="描述你的练习过程、结果与思考（至少十个字）"/></label><button className="atomic-button" disabled={busy||text.trim().length<10}>{label}</button></form>;}
 function ReviewForm({busy,onDecision,grading=false}){const [note,setNote]=useState('');return <section className="atomic-review"><label>{grading?'评价反馈':'审核意见'}<textarea maxLength={2000} value={note} onChange={e=>setNote(e.target.value)} placeholder="说明通过或需要修改的原因（至少两个字）"/></label><div><button className="atomic-button secondary" disabled={busy||note.trim().length<2} onClick={()=>onDecision(grading?'revise':'reject',note)}>退回修改</button><button className="atomic-button" disabled={busy||note.trim().length<2} onClick={()=>onDecision(grading?'pass':'publish',note)}>{grading?'评价通过':'审核并发布'}</button></div></section>;}
 function AtomicCourse({detail,busy,onOpen,onTask}){
@@ -237,6 +239,7 @@ function AtomicEditor({initial,busy,onPersist,onSaved,onBusy,onCancel,onDirty}){
      <label>学习目标<textarea required rows={2} minLength={5} maxLength={2000} value={payload.objective} onChange={event=>set('objective',event.target.value)} placeholder="学完后能做什么？"/></label>
     </div>
     {initial.payload.readiness==='outline'&&<div className="atomic-notice">
+     <OutlineGuide initial={initial.payload} payload={payload} onApply={setPayload}/>
      <label className="atomic-checkbox"><input type="checkbox" checked={payload.readiness!=='outline'} onChange={event=>set('readiness',event.target.checked?undefined:'outline')}/>正文已补齐，将此版本转为正式教学内容</label>
      <small>保存后仍为草稿。发布后可记录学习完成，原课程需在编排中更新引用，旧版本和历史记录保留。</small>
     </div>}

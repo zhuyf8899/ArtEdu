@@ -4,7 +4,7 @@ import { toolPresentation } from './morphPresentation.js';
 import { toolCardMetadata } from './toolCardMetadata.js';
 import { withReturnTarget } from '../resourceContext.js';
 import './tool-cards.css';
-import {isToolBookmarked,setToolBookmark} from './toolBookmarks.js';
+import {useAccountBookmark} from './AccountBookmarks.jsx';
 
 /** Match the handoff card, without importing demo bookmarks, pricing or endorsements. */
 export function MorphToolCard({ accountId, tool, icon, canManage, onEdit, onNavigate, onOpenWorkflowBuilder }) {
@@ -17,12 +17,7 @@ export function MorphToolCard({ accountId, tool, icon, canManage, onEdit, onNavi
   const dialog = useRef(null);
   const detailsTrigger = useRef(null);
   const [detailsOpen,setDetailsOpen]=useState(false);
-  const [saved,setSaved]=useState(()=>isToolBookmarked(accountId,tool.id));
-  const [saveError,setSaveError]=useState('');
-  const toggleSaved=()=>{
-    try { setToolBookmark(accountId,tool.id,!saved);setSaved(!saved);setSaveError(''); }
-    catch { setSaveError('当前浏览器无法保存工具收藏。'); }
-  };
+  const {saved,busy:savingBookmark,toggle:toggleSaved,saveError}=useAccountBookmark({kind:'tool',id:tool.id,title:tool.name});
   useEffect(()=>{
     if(!detailsOpen)return;
     dialog.current.showModal();
@@ -44,7 +39,7 @@ export function MorphToolCard({ accountId, tool, icon, canManage, onEdit, onNavi
     <div className="morph-tool-card__footer"><button type="button" ref={detailsTrigger} className="morph-tool-detail-trigger" onClick={()=>setDetailsOpen(true)}>工具详情</button>{info.workflow ? <button type="button" className={launchClass} aria-label="打开工作流管理与创建页面" onClick={onOpenWorkflowBuilder}>{launchContent}</button> : <a className={launchClass} href={tool.href} target={info.newTab ? '_blank' : undefined} rel={info.newTab ? 'noopener noreferrer' : undefined} referrerPolicy="no-referrer" aria-label={`${launchText}${info.newTab ? '（新标签页）' : ''}`} onClick={event => {
       if (info.internal && !info.newTab && onNavigate && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onNavigate(withReturnTarget(tool.href)); }
     }}>{launchContent}</a>}</div>
-    {!canManage&&<button type="button" className="morph-tool-bookmark" aria-label={`${saved?'取消收藏':'收藏'} ${tool.name}`} aria-pressed={saved} title="收藏到当前浏览器" onClick={toggleSaved}><BookmarkSimple size={19} weight={saved?'fill':'regular'}/></button>}
+    {!canManage&&<button type="button" className="morph-tool-bookmark" aria-label={`${saved?'取消收藏':'收藏'} ${tool.name}`} aria-pressed={saved} disabled={savingBookmark} title="收藏到我的账号" onClick={toggleSaved}><BookmarkSimple size={19} weight={saved?'fill':'regular'}/></button>}
     {saveError&&<p className="morph-tool-save-error" role="alert">{saveError}</p>}
     {detailsOpen&&<dialog className="morph-tool-detail" ref={dialog} aria-labelledby={detailId} onCancel={()=>setDetailsOpen(false)} onClick={event=>{if(event.target===dialog.current)setDetailsOpen(false);}}>
       <header><h2 id={detailId}>{info.name}</h2><button type="button" aria-label="关闭工具详情" onClick={()=>setDetailsOpen(false)}><X size={20}/></button></header>

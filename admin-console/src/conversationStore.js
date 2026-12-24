@@ -28,9 +28,13 @@ export function createConversation(userId, methodId = "ui", title = "新创作�
   return { id: randomId(), userId, methodId, title, messages: [], memory: "", pinned: [], reference: null, attachments: [], pending: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
 }
 
-export async function saveConversation(conversation) {
+export async function saveConversation(conversation,{restore=false}={}) {
   const all = await listConversations(conversation.userId);
-  const prepared = compactConversation({ ...conversation, updatedAt: new Date().toISOString() }, all.filter((item) => item.id !== conversation.id));
+  const updated={ ...conversation, updatedAt: new Date().toISOString() };
+  if(restore && all.reduce((n,item)=>n+estimateConversationBytes(item),estimateConversationBytes(updated))>USER_CONVERSATION_QUOTA_BYTES){
+    throw Error('本机对话空间不足，请先导出并清理旧记录。云端副本仍保留。');
+  }
+  const prepared = restore ? updated : compactConversation(updated, all.filter((item) => item.id !== conversation.id));
   const db = await openDatabase();
   await transaction(db, "readwrite", (store) => store.put(prepared));
   return prepared;

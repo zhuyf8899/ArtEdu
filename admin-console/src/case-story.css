@@ -213,3 +213,7 @@
 .case-linked-tools div { display: flex; flex-wrap: wrap; gap: 8px; }
 .case-linked-tools a { padding: 5px 12px; border: 1px solid #d8d5ea; border-radius: 8px; background: #faf9ff; color: #453996; text-decoration: none; }
 .case-linked-tools a:is(:hover, :focus-visible) { background: #eeebff; text-decoration: underline; }
+
+.case-atom-picker section {display:grid;gap:9px;min-width:0;padding:14px 0}
+.case-atom-picker section button {border:1px solid #deddf4;background:#f6f5ff;color:#4435a1;border-radius:10px;padding:10px;text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.case-atom-picker small {display:block;color:#5a6086}

@@ -6,28 +6,38 @@ import { DocumentPreviewDialog } from './DocumentPreview.jsx';
 import { AiMarkdown } from './AiMarkdown.js';
 import { previewKind } from './documentPreview.js';
 
-function CaseAttachments({ assets, work, exhibition, title }) {
-  const [document, setDocument] = useState(null);
-  const [ready,setReady]=useState({});
+import {useVideoProgress} from './videoProgress.js';
+
+function CaseVideo({accountId,asset,work,exhibition}){
+  const progress=useVideoProgress(accountId,'case',asset.id);
+  const [ready,setReady]=useState(false);
   function seek(event, seconds) {
     const video=event.currentTarget.closest('article').querySelector('video');
     if(Number.isFinite(video.duration))video.currentTime=Math.min(video.duration,Math.max(0,video.currentTime+seconds));
   }
+  return <>
+    <video controls preload="metadata" className="case-attachment__video" ref={progress.ref} playsInline onLoadedMetadata={()=>setReady(true)} poster={exhibition ? work.previewUrl : undefined} src={asset.url} aria-label={`${work.title} · 作品视频`} />
+    {ready && <div className="case-seek-actions">
+      {progress.label&&<button type="button" onClick={progress.resume}>{progress.label}</button>}
+      <button onClick={e=>seek(e,-10)}>后退 10 秒</button>
+      <button onClick={e=>seek(e,10)}>快进 10 秒</button>
+    </div>}
+  </>;
+}
+
+function CaseAttachments({ assets, work, exhibition, title, accountId }) {
+  const [document, setDocument] = useState(null);
   if (!assets.length) return null;
   const multipleVideos = assets.filter(asset => asset.asset_type === "video").length > 1;
   return <><section className="case-media-section"><h3>{title}</h3><div className={`case-related-assets${multipleVideos ? " case-related-assets--multiple-videos" : ""}`}>{assets.map(asset => <article className={`case-attachment${asset.asset_type === "video" ? " case-attachment--video" : ""}`} key={asset.id}>
     {asset.asset_type !== "video" && <header className="case-attachment__header"><strong>{asset.file_name}</strong><span>{asset.external_url ? "原作资料" : "附件"}</span></header>}
-    {asset.asset_type === "video" && <video controls preload="metadata" className="case-attachment__video" playsInline onLoadedMetadata={()=>setReady(old=>({...old,[asset.id]:true}))} poster={exhibition ? work.previewUrl : undefined} src={asset.url} aria-label={`${work.title} · 作品视频`} />}
-    {asset.asset_type === 'video' && ready[asset.id] && <div className="case-seek-actions">
-      <button onClick={e=>seek(e,-10)}>后退 10 秒</button>
-      <button onClick={e=>seek(e,10)}>快进 10 秒</button>
-    </div>}
+    {asset.asset_type === "video" && <CaseVideo key={accountId} accountId={accountId} asset={asset} work={work} exhibition={exhibition}/>}
     {asset.asset_type === 'document' && asset.preview_text && <details className="case-document-reading"><summary>阅读文稿</summary><div>{asset.mime_type === 'text/markdown' ? <AiMarkdown>{asset.preview_text}</AiMarkdown> : asset.preview_text}</div></details>}
     <footer className="case-attachment__actions">{asset.asset_type !== 'video' && asset.canDownload && asset.url?.startsWith('/api/') && previewKind(asset.file_name,asset.mime_type) !== 'unsupported' && <button type="button" className="course-material__preview-button" onClick={() => setDocument(asset)}>在线预览</button>}{asset.canDownload ? <a href={asset.url} download>下载文件</a> : asset.external_url ? <a href={asset.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">查看原始资料</a> : <em>作者未开放下载</em>}</footer>
   </article>)}</div></section>{document && <DocumentPreviewDialog fileName={document.file_name} mimeType={document.mime_type} src={document.url} downloadUrl={document.url} onClose={() => setDocument(null)} />}</>;
 }
 
-export function CaseStoryView({ work, onOpenImage, exhibition = false, showMeta = true, showSource = true, showNavigation = true }) {
+export function CaseStoryView({ work, accountId, onOpenImage, exhibition = false, showMeta = true, showSource = true, showNavigation = true }) {
   const story = work.story ?? {};
   const assets = work.assets ?? [];
   const inlineIds = new Set([...(story.blocks ?? []).map(b => b.assetId), ...(story.plates ?? []).flatMap(p => p.assetIds)]);
@@ -45,7 +55,7 @@ export function CaseStoryView({ work, onOpenImage, exhibition = false, showMeta 
   return <div className={`case-story${exhibition ? " case-story--exhibition" : ""}`}>
     {showNavigation&&<nav className="case-reading-nav" aria-label="案例阅读目录">{images.length>0&&<a href="#case-gallery">作品图集</a>}{videos.length>0&&<a href="#case-video">作品影像</a>}{story.steps?.length>0&&<a href="#case-process">创作过程 · {story.steps.length} 步</a>}{story.reflection&&<a href="#case-reflection">经验与反思</a>}<a href="#case-discussion-heading">跳到讨论 ↓</a></nav>}
     {showMeta && !exhibition && <div className="case-meta"><span>{({ collected: "收集案例 · 外部创作", platform: story.sourceName === "MORPH LAB" ? "MORPH LAB 教学案例" : "ArtEdu 创作", unspecified: "创作来源待补充" })[story.origin] ?? "创作来源待补充"}</span><span>原作者：{story.creators?.join("、") || "待补充"}</span><span>上传者：{work.author}</span><span>工具：{story.tools?.join("、") || "待补充"}</span><span>方式：{story.methods?.join("、") || "待补充"}</span></div>}
-    <div id="case-video"><CaseAttachments assets={videos} work={work} exhibition={exhibition} title="作品影像" /></div>
+    <div id="case-video"><CaseAttachments assets={videos} accountId={accountId} work={work} exhibition={exhibition} title="作品影像" /></div>
     {Boolean(story.blocks?.length) && <section className="case-reading-body"><h3>创作手记</h3>{story.blocks.map((block,i) => {
       const asset=assetsById.get(block.assetId);
       return asset ? <button type="button" className="case-inline-picture" key={i} onClick={()=>openImage({url:asset.url,fileName:asset.file_name,alt:asset.alt_text})}><img loading="lazy" src={asset.url} alt={asset.alt_text || work.title}/></button> : <p key={i}>{block.text}</p>;

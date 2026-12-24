@@ -353,3 +353,15 @@ export const getComfyFeature=()=>request("/platform/comfyui-feature");
 export const setComfyFeature=enabled=>request("/admin/comfyui-feature",{method:"PUT",body:JSON.stringify({enabled})});
 
 export const getKnowledgeNetwork=()=>request("/me/knowledge-network");
+
+function learningRequest(accountId,path,method='GET',data){
+  const headers={'X-Learning-Account':encodeURIComponent(accountId)};
+  if(data)headers['Content-Type']='application/json';
+  return request('/me/learning-space/'+path,{method,headers,body:JSON.stringify(data),cache:'no-store'});
+}
+export const fetchBookmarks=accountId=>learningRequest(accountId,'bookmarks');
+export const changeBookmarks=(accountId,targets,saved)=>learningRequest(accountId,'bookmarks','POST',{targets,saved});
+export const listCloudCopies=accountId=>learningRequest(accountId,'conversation-copies');
+export const saveCloudCopy=(accountId,copy)=>learningRequest(accountId,'conversation-copies','POST',copy);
+export const readCloudCopy=(accountId,id)=>learningRequest(accountId,'conversation-copies/'+encodeURIComponent(id));
+export const removeCloudCopy=(accountId,id)=>learningRequest(accountId,'conversation-copies/'+encodeURIComponent(id),'DELETE');

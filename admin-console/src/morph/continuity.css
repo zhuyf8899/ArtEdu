@@ -1,0 +1,16 @@
+.saved-resources {padding:clamp(14px,2vw,26px);background:#fff;border-radius:20px;color:#191b35}
+.saved-resources h3 {margin:20px 0 8px}
+.saved-resource {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #e5e5f2}
+.saved-resource button:first-child {overflow-wrap:anywhere;text-align:left}
+.saved-resources button:not(.morph-text-link),.continuity-action {border:0;border-radius:10px;background:#eeecff;color:#4837a8;cursor:pointer;flex-shrink:0;padding:9px 13px;font-size:14px}
+.saved-resources p {font-size:14px;line-height:1.7;color:#60658a}
+
+.conversation-copies {margin:auto;padding:22px;width:min(560px,94vw);max-height:82dvh;overflow:auto;border:0;border-radius:22px;color:#1b2040;background:#fcfcff;font-size:15px;line-height:1.65;text-align:left}
+.conversation-copies::backdrop {background:#13153688}
+.conversation-copies :is(header,article){display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0}
+.conversation-copies article{border-top:1px solid #e0e0f4}
+.conversation-copies article div{flex:1;overflow-wrap:anywhere;min-width:0}
+.conversation-copies small {display:block;color:#555a75}
+.conversation-copies button {padding:9px 12px;border-radius:10px;border:none;cursor:pointer;background:#eeecff;color:#4837a8}
+.conversation-copies>button {background:#594bd6;color:white}
+.conversation-copies button:disabled {opacity:.55;cursor:default}

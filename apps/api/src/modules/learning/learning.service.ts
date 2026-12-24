@@ -4,6 +4,7 @@ import type { QueryResultRow } from "pg";
 import type { Actor } from "../auth/auth.service";
 import { DatabaseService } from "../database/database.service";
 import type {
+  BookmarkChange, ConversationCopy,
   AtomicPlan,
   CreateLearningNoteInput,
   CreateLearningTaskInput,
@@ -136,6 +137,70 @@ export class LearningService {
       // Topics are authored lesson titles/steps, not inferred knowledge-point mastery.
       learningLessons: learningLessons.rows,
     };
+  }
+
+  async bookmarks(actor:Actor) {
+    const result=await this.database.query(`
+      SELECT b.kind,b.target_id AS id,COALESCE(v.payload->>'title',t.name) AS title,
+             n.kind AS "nodeKind",v.revision
+      FROM learning_bookmarks b
+      LEFT JOIN atomic_nodes n ON b.kind='atom' AND n.id=b.target_id AND n.archived_at IS NULL
+      LEFT JOIN atomic_versions v ON v.node_id=n.id AND v.revision=n.published_revision AND v.status='published'
+      LEFT JOIN tool_directory_links t ON b.kind='tool' AND t.id=b.target_id AND t.status='active'
+      WHERE b.user_id=$1 AND (v.revision IS NOT NULL OR t.id IS NOT NULL)
+      ORDER BY b.created_at DESC,b.target_id`,[actor.id]);
+    return {items:result.rows};
+  }
+
+  async changeBookmarks(actor:Actor,{saved,targets}:BookmarkChange) {
+    const params=[actor.id,JSON.stringify(targets)];
+    if(!saved){
+      await this.database.query(`DELETE FROM learning_bookmarks b
+        USING jsonb_to_recordset($2::jsonb) AS x(kind text,id text)
+        WHERE b.user_id=$1 AND b.kind=x.kind AND b.target_id=x.id`,params);
+      return {ok:true};
+    }
+    const valid=await this.database.query(`
+      WITH available AS (
+        SELECT DISTINCT x.kind,x.id FROM jsonb_to_recordset($2::jsonb) x(kind text,id text)
+        WHERE (x.kind='atom' AND EXISTS(SELECT 1 FROM atomic_nodes n JOIN atomic_versions v
+          ON v.node_id=n.id AND v.revision=n.published_revision AND v.status='published'
+          WHERE n.id=x.id AND n.archived_at IS NULL))
+        OR (x.kind='tool' AND EXISTS(SELECT 1 FROM tool_directory_links t WHERE t.id=x.id AND t.status='active'))
+      ), saved AS (
+        INSERT INTO learning_bookmarks(user_id,kind,target_id)
+        SELECT $1,kind,id FROM available ON CONFLICT DO NOTHING
+      ) SELECT kind,id FROM available`,params);
+    return {items:valid.rows};
+  }
+
+  async copies(actor:Actor) {
+    const result=await this.database.query(`SELECT id,title,created_at AS "createdAt",jsonb_array_length(messages) AS count
+      FROM conversation_copies WHERE user_id=$1 ORDER BY created_at DESC`,[actor.id]);
+    return {items:result.rows};
+  }
+
+  async saveCopy(actor:Actor,input:ConversationCopy) {
+    return this.database.transaction(async c=>{
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['conversation-copies:'+actor.id]);
+      const result=await c.query('SELECT count(*)::int AS count FROM conversation_copies WHERE user_id=$1',[actor.id]);
+      if(result.rows[0].count>=20)throw new BadRequestException('已保存 20 份对话，请先删除不再需要的云端副本');
+      const id=randomUUID();
+      await c.query('INSERT INTO conversation_copies(user_id,id,title,messages) VALUES($1,$2,$3,$4::jsonb)',
+        [actor.id,id,input.title,JSON.stringify(input.messages)]);
+      return {id};
+    });
+  }
+
+  async openCopy(actor:Actor,id:string) {
+    const result=await this.database.query('SELECT title,messages FROM conversation_copies WHERE user_id=$1 AND id=$2',[actor.id,id]);
+    if(!result.rows[0])throw new NotFoundException('云端副本不存在');
+    return result.rows[0];
+  }
+
+  async removeCopy(actor:Actor,id:string) {
+    await this.database.query('DELETE FROM conversation_copies WHERE user_id=$1 AND id=$2',[actor.id,id]);
+    return {ok:true};
   }
 
   async saveAtomicPlan(actor: Actor, plan: AtomicPlan) {

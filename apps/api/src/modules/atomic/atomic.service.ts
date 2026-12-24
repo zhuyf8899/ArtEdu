@@ -162,6 +162,20 @@ export class AtomicService {
    [input.view,actor.id,`%${input.query}%`,(input.page-1)*24,reviewer(actor),input.direction??'',input.stage??'',actor.roles.includes('admin')]);
   return {...result.rows[0],page:input.page};
  }
+ // Case editors need the current teaching catalog, not the capped graph with historical versions.
+ async caseCandidates(actor:Actor){
+  if(!educator(actor))throw new ForbiddenException('仅教师或管理员可维护教学关联');
+  const result=await this.db.query(`SELECT n.id,n.kind,v.revision,n.published_revision AS "publishedRevision",
+   u.display_name AS author,v.payload->>'teacherName' AS "teacherName",v.payload->>'title' AS title,
+   v.payload->>'direction' AS direction,v.payload->>'readiness' AS readiness,
+   v.payload->'knowledge' AS knowledge,v.payload->'tools' AS tools
+   FROM atomic_nodes n JOIN users u ON u.id=n.owner_id JOIN atomic_versions v
+   ON v.node_id=n.id AND v.revision=n.published_revision
+   WHERE n.kind='teaching' AND n.archived_at IS NULL AND v.status='published'
+   ORDER BY title,n.id`);
+  return {items:result.rows};
+ }
+
  async network(actor:Actor){
   // A published course pins an atom version; include that exact public version as well
   // as today's version. Private drafts and other learners' progress never enter the map.

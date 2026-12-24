@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Req } from "@nestjs/common";
+import { ConflictException, Body, Controller, Delete, Get, Param, Patch, Post, Req } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 import { parseInput } from "../../common/validation";
 import { AuthService } from "../auth/auth.service";
 import {
+  bookmarkChange, conversationCopy, copyId,
   atomicPlanSchema,
   createLearningNoteSchema,
   createLearningTaskSchema,
@@ -24,6 +25,45 @@ export class LearningController {
   @Get()
   async dashboard(@Req() request: FastifyRequest) {
     return this.learning.getDashboard(await this.auth.getActor(request));
+  }
+
+  // A cookie can change when another tab signs into a different account.
+  private async currentAccount(req:FastifyRequest) {
+    const actor=await this.auth.getActor(req);
+    if(req.headers['x-learning-account']!==encodeURIComponent(actor.id)){
+      throw new ConflictException('登录账号已切换，请刷新页面后重试');
+    }
+    return actor;
+  }
+
+  @Get("bookmarks")
+  async bookmarks(@Req() req:FastifyRequest) {
+    return this.learning.bookmarks(await this.currentAccount(req));
+  }
+
+  @Post("bookmarks")
+  async changeBookmarks(@Req() req:FastifyRequest,@Body() body:unknown) {
+    return this.learning.changeBookmarks(await this.currentAccount(req),parseInput(bookmarkChange,body));
+  }
+
+  @Get("conversation-copies")
+  async copies(@Req() req:FastifyRequest) {
+    return this.learning.copies(await this.currentAccount(req));
+  }
+
+  @Post("conversation-copies")
+  async saveCopy(@Req() req:FastifyRequest,@Body() body:unknown) {
+    return this.learning.saveCopy(await this.currentAccount(req),parseInput(conversationCopy,body));
+  }
+
+  @Get("conversation-copies/:id")
+  async openCopy(@Req() req:FastifyRequest,@Param("id") id:string) {
+    return this.learning.openCopy(await this.currentAccount(req),parseInput(copyId,id));
+  }
+
+  @Delete("conversation-copies/:id")
+  async removeCopy(@Req() req:FastifyRequest,@Param("id") id:string) {
+    return this.learning.removeCopy(await this.currentAccount(req),parseInput(copyId,id));
   }
 
   @Post("atomic-plan")

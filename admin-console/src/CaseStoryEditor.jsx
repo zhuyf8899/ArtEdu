@@ -1,3 +1,4 @@
+import {CaseAtomPicker} from './CaseAtomPicker.jsx';
 import {lockPageScroll} from './pageScrollLock.js';
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -9,7 +10,7 @@ import { useUnsavedChanges } from './useUnsavedChanges.js';
 
 export function CaseStoryEditor({ initial, workflows, directPublish = false, inManagement = false, onSaved, onClose: closeEditor }) {
   const published = initial?.status === 'approved';
-  const [form, setForm] = useState(() => ({ title: initial?.title ?? "", summary: initial?.summary ?? "", discipline: initial?.discipline ?? "视觉传达", tags: initial?.tags?.map(t => t.name).join("，") ?? "", workflowId: initial?.workflows?.[0]?.id ?? "", story: { ...emptyStory(), ...initial?.story } }));
+  const [form, setForm] = useState(() => ({ atomIds:initial?.relatedAtoms?.filter(node=>node.kind==='teaching').map(node=>node.id)??[], title: initial?.title ?? "", summary: initial?.summary ?? "", discipline: initial?.discipline ?? "视觉传达", tags: initial?.tags?.map(t => t.name).join("，") ?? "", workflowId: initial?.workflows?.[0]?.id ?? "", story: { ...emptyStory(), ...initial?.story } }));
   const [assets, setAssets] = useState(initial?.assets ?? []);
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -93,7 +94,8 @@ export function CaseStoryEditor({ initial, workflows, directPublish = false, inM
       const { collection, ...writableStory } = form.story; // 模块归属只能由管理员通过独立接口调整。
       const initialWorkflowIds = initial?.workflows?.map(workflow => workflow.id) ?? [];
       const workflowIds = form.workflowId === (initialWorkflowIds[0] ?? '') ? initialWorkflowIds : form.workflowId ? [form.workflowId] : [];
-      const payload = { title: form.title, summary: form.summary, discipline: form.discipline, workflowIds, tagNames: splitCaseLabels(form.tags), story: { ...writableStory, ...Object.fromEntries(Object.entries(labelFields).map(([key,value]) => [key,splitCaseLabels(value)])) } };
+      const atomIdsChanged=JSON.stringify(form.atomIds)!==JSON.stringify(JSON.parse(baseline.current).form.atomIds);
+      const payload = { ...(directPublish&&(atomIdsChanged||!initial)?{atomIds:form.atomIds}:{}),title: form.title, summary: form.summary, discipline: form.discipline, workflowIds, tagNames: splitCaseLabels(form.tags), story: { ...writableStory, ...Object.fromEntries(Object.entries(labelFields).map(([key,value]) => [key,splitCaseLabels(value)])) } };
       const draft = workId.current ? await updateWork(workId.current, payload) : await createWork(payload);
       workId.current = draft.id;
       baseline.current = JSON.stringify({form,labelFields});
@@ -161,6 +163,7 @@ export function CaseStoryEditor({ initial, workflows, directPublish = false, inM
           <label>原作页面地址<input type="url" maxLength={2048} value={form.story.originalUrl} onChange={e => storyChange("originalUrl", e.target.value)} placeholder="作品的官方展示页面，用于“查看原作”" /></label>
           <div className="publish-form__row"><label>展览名称<input maxLength={200} value={form.story.exhibitionName} onChange={e => storyChange("exhibitionName", e.target.value)} placeholder="CVPR Art Gallery" /></label><label>展览年份<input inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={form.story.exhibitionYear} onChange={e => storyChange("exhibitionYear", e.target.value)} placeholder="2025" /></label></div>
         </div></details>}
+        {directPublish&&<CaseAtomPicker form={form} labels={labelFields} existing={initial?.relatedAtoms||[]} onChange={ids=>change('atomIds',ids)} disabled={busy}/>}
         {!!form.story.blocks?.length && <details className="case-editor-options"><summary>编辑图文手记</summary><div>{form.story.blocks.map((block,index)=>'text' in block ? <label key={index}>第 {index+1} 段<textarea value={block.text} maxLength={4000} onChange={event=>storyChange('blocks',form.story.blocks.map((b,i)=>i===index?{text:event.target.value}:b))}/></label> : <p key={index}>配图 · {assets.find(a=>a.id===block.assetId)?.alt_text || '作品图片'}</p>)}</div></details>}
         <details className="case-editor-options" open={editorialIssues.length ? true : undefined}><summary>创作过程、工具与补充信息（选填）</summary><div>
         {form.story.origin !== 'collected' && <label>作品署名（选填）<input maxLength={960} value={labelFields.creators} onChange={e => setLabelFields({...labelFields,creators:e.target.value})} placeholder="多人用逗号分隔"/></label>}

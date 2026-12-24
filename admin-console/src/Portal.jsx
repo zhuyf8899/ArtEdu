@@ -1,3 +1,4 @@
+import {AccountBookmarks} from './morph/AccountBookmarks.jsx';
 import { PageLoading } from "./PageLoading.jsx";
 /**
  * 【学生门户】提供 LocalLogin 登录界面和 UserPortal 门户布局，按 App 传入的 section 显示课程、创作、社区等页面。先找这两个导出函数，再按需追页面加载和事件处理，图标与样式细节可后读。
@@ -78,7 +79,7 @@ export function LocalLogin({ onLogin, message = "" }) {
       <div className="test-login__brand"><img className="morph-wordmark" src="/assets/morph-wordmark-dark.png" alt="MORPH 洛图" width="190" height="30" /></div>
       <p className="eyebrow">// WELCOME</p>
       <h1>登录后进入<br />学习与创作空间。</h1>
-      <details><summary>记录保存说明</summary><p>课程进度、学习笔记和已保存作品跟随账号保存。创作对话保存在当前浏览器，请导出需要保留的记录。</p></details>
+      <details><summary>记录保存说明</summary><p>课程进度、笔记、收藏和已保存作品跟随账号保存。视频续播位置保存在本机。创作对话默认保存在当前浏览器，可在创作记录中手动保存文字副本。</p></details>
     </section>
     <section className="test-login__accounts">
       <div className="account-panel__heading"><h2>账号登录</h2></div>
@@ -278,6 +279,7 @@ export function UserPortal({ account, onSwitchAccount, onEnterAdmin, section = "
         {data.workflows.length ? <section className="workflow-grid">{data.workflows.slice(0, 3).map((workflow) => <article className="workflow-card" key={workflow.id}><WorkflowGlyph entryType={workflow.entryType} /><span>{workflow.category}</span><h3>{workflow.name}</h3><p>{workflow.description}</p><button onClick={() => onNavigate(`/studio?workflow=${encodeURIComponent(workflow.id)}`)}>打开此工作流 <ArrowRight size={16} weight="bold" /></button></article>)}</section> : !portalLoading && !portalError && <HomeDataState title="暂无已发布工作流" text="教师发布工作流后，会在这里展示推荐创作路径。" action="进入设计工具" onRetry={() => navigateSection("studio")} />}
       </>}
 
+      <AccountBookmarks key={account.id} accountId={account.id}>
       <SectionBoundary key={section} onNavigate={onNavigate}>
       <Suspense fallback={<PageLoading label="正在加载页面…" />}>
         {section === "courses" && <AtomicLearningHub account={account} library={learningLibrary || (learningCourseId ? 'legacy' : '')} nodeId={learningNodeId} revision={learningNodeRevision} legacyCourseId={learningCourseId} onNavigate={onNavigate} legacy={<LearningLibrary accountId={account.id} variant={morph ? 'morph' : 'classic'} initialCourseId={learningCourseId} initialLessonId={learningLessonId} onCourseChange={syncCourse} onNavigate={onNavigate} onNotice={showToast} />} />}
@@ -294,6 +296,7 @@ export function UserPortal({ account, onSwitchAccount, onEnterAdmin, section = "
         {section === "creation" && <AiCreationWorkspace account={account} ready={!portalLoading && isLive} onCreate={createFromConversation} onSuggest={suggestFollowups} creation={data.creation} onNotice={showToast} showHistory={creationHistoryOpen} startNew={creationStartNew} conversationId={creationId} backLabel={creationReturn?.to ? creationReturn.label : "返回首页"} onBack={() => onNavigate(creationReturn?.to || "/")} />}
       </Suspense>
       </SectionBoundary>
+      </AccountBookmarks>
       </div>
     </main>
     {morph && !standalone && <MorphFooter onNavigate={onNavigate}/>}
